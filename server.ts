@@ -23,7 +23,8 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 10000;
 
 app.use(express.json({ limit: '15mb' }));
 
-const firebaseApp = initializeApp({ credential: applicationDefault(), projectId: 'poker-vision-ai' });
+const firebaseCredential = applicationDefault();
+const firebaseApp = initializeApp({ credential: firebaseCredential, projectId: 'poker-vision-ai' });
 const auth = getAuth(firebaseApp);
 const db = getFirestore(firebaseApp);
 const token = process.env.MERCADO_PAGO_ACCESS_TOKEN;
@@ -77,10 +78,27 @@ app.post('/api/account/access', async (req: Request, res: Response) => {
   res.set('Cache-Control', 'no-store');
   const user = await authenticatedUser(req);
   if (!user) return res.sendStatus(401);
+  let stage = 'firebase_credentials';
   try {
+    await firebaseCredential.getAccessToken();
+    stage = 'firestore_pro_access';
     return res.json(await proAccess(user));
   } catch (error) {
-    console.error('Firebase PRO access lookup failed', { code: (error as { code?: unknown })?.code });
+    const failure = error as { code?: unknown; message?: unknown } | null;
+    const message = typeof failure?.message === 'string' ? failure.message : '';
+    const code = failure?.code;
+    const reason = /could not load the default credentials/i.test(message) ? 'credentials_missing'
+      : /file at .*does not exist|ENOENT|EACCES|is not readable/i.test(message) ? 'credentials_file_unavailable'
+      : /invalid_grant|invalid jwt signature/i.test(message) ? 'credentials_rejected'
+      : code === 7 || code === 'PERMISSION_DENIED' ? 'permission_denied'
+      : code === 5 || code === 'NOT_FOUND' ? 'firestore_resource_not_found'
+      : 'unclassified';
+    console.error('Firebase PRO access lookup failed', {
+      stage,
+      reason,
+      code: typeof code === 'number' || (typeof code === 'string' && /^[a-z0-9_/-]{1,64}$/i.test(code)) ? code : null,
+      credentialsPathConfigured: Boolean(process.env.GOOGLE_APPLICATION_CREDENTIALS),
+    });
     return res.sendStatus(503);
   }
 });
