@@ -437,6 +437,16 @@ export const App: React.FC = () => {
             </a>
           </div>
 
+          <div className="mb-16 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-slate-400" aria-label="Redes sociais da Poker Vision Academy">
+            <span>Assista aos nossos desafios:</span>
+            <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-slate-200 hover:text-white transition-colors">
+              <Youtube className="h-4 w-4 text-red-400" /> YouTube
+            </a>
+            <a href={instagramUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-slate-200 hover:text-white transition-colors">
+              <Instagram className="h-4 w-4 text-pink-400" /> Instagram
+            </a>
+          </div>
+
           <div className="relative max-w-4xl mx-auto rounded-3xl p-3 bg-gradient-to-b from-emerald-800/30 to-black/60 border border-emerald-700/40 shadow-[0_0_50px_rgba(5,150,105,0.2)]">
             <div className="bg-[#05140e] rounded-2xl p-6 sm:p-10 border border-emerald-900/60 flex flex-col items-center">
               <div className="flex items-center gap-2 mb-6 bg-amber-500/10 border border-amber-500/30 px-3 py-1 rounded-lg text-amber-400 text-xs font-bold">
