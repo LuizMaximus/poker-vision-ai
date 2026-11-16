@@ -3,7 +3,7 @@ import { TablePosition, PokerDecision } from './utils/pokerTypes';
 import { fetchFastDecision, StackDepth, GameMode } from './utils/pokerEngine';
 import { CardPickerModal } from './components/CardPickerModal';
 import { DecisionDisplay } from './components/DecisionDisplay';
-import { Zap, RotateCcw, Swords, Coins, Trophy, Lock, Crown, LogOut, Mail, KeyRound, Loader2, AlertCircle, Clock, ShieldCheck, Sparkles, CheckCircle2, MessageSquare, Menu, X, FileText, ChevronDown, ArrowRight, Send } from 'lucide-react';
+import { Zap, RotateCcw, Swords, Coins, Trophy, Lock, Crown, LogOut, Mail, KeyRound, Loader2, AlertCircle, Clock, ShieldCheck, Sparkles, CheckCircle2, MessageSquare, Menu, X, FileText, ChevronDown, ArrowRight, Send, Instagram, Youtube } from 'lucide-react';
 import { auth, googleProvider } from './firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, reload, signInWithPopup, onAuthStateChanged, signOut, User } from 'firebase/auth';
 
@@ -48,6 +48,8 @@ export const App: React.FC = () => {
   const whatsappUrl = "https://wa.me/5511944870124?text=Ol%C3%A1%2C%20vim%20pelo%20Poker%20Vision%20AI%20e%20quero%20tirar%20uma%20d%C3%BAvida.";
   // Convite exclusivo para mensurar entradas originadas pelo site.
   const telegramCommunityUrl = "https://t.me/+9fNz-rH3sWc5ZDIx";
+  const instagramUrl = "https://www.instagram.com/poker.visionai/";
+  const youtubeUrl = "https://www.youtube.com/@pokervisionai";
 
   // --- DETETAR RETORNO DO PAGAMENTO ---
   useEffect(() => {
@@ -233,7 +235,7 @@ export const App: React.FC = () => {
       <main className="min-h-screen grid place-items-center bg-[#020806] p-5 text-slate-100">
         <section className="w-full max-w-md rounded-2xl border border-emerald-800 bg-[#05140e] p-6">
           <h1 className="text-xl font-bold text-amber-300">Confirme seu e-mail</h1>
-          <p className="mt-3 text-sm">Abra o link enviado para {user.email} para ativar sua conta e receber os 3 dias de PRO, se elegível.</p>
+          <p className="mt-3 text-sm">Abra o link enviado para {user.email}. Após a confirmação, o teste de 3 dias do PRO será ativado automaticamente se esta caixa de e-mail ainda não tiver utilizado o benefício. Sem cartão e sem cobrança automática.</p>
           <p role="status" className="my-3 text-sm text-emerald-200">{verificationMessage}</p>
           <div className="flex flex-wrap gap-3">
             <button disabled={verificationBusy} onClick={() => void checkVerification(user)} className="rounded-lg bg-amber-400 px-3 py-2 font-bold text-black">Já confirmei</button>
@@ -264,7 +266,12 @@ export const App: React.FC = () => {
             <h1 className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 to-amber-500 text-center font-serif mb-1 tracking-tight">POKER VISION AI</h1>
             <p className="text-xs text-emerald-400/80 text-center mb-6 font-medium">Seu assistente de estratégia de poker</p>
 
-            {authMode === 'register' && <p className="mb-4 text-center text-xs text-emerald-200">3 dias de PRO após confirmar o e-mail, para caixas que ainda não usaram o teste. Sem cartão e sem cobrança automática.</p>}
+            {authMode === 'register' && (
+              <div className="mb-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-center">
+                <p className="text-lg font-black text-amber-300">3 DIAS DE PRO GRÁTIS</p>
+                <p className="mt-2 text-xs leading-relaxed text-emerald-100">Crie sua conta e confirme o e-mail para ativar seu primeiro teste elegível. Sem cartão, sem cobrança automática. Após 72 horas, você pode continuar usando o pré-flop gratuito.</p>
+              </div>
+            )}
             {authError && <div className="mb-4 bg-red-950/50 border border-red-900/50 text-red-400 text-xs font-bold text-center py-2 rounded-lg flex items-center justify-center gap-1.5"><AlertCircle className="w-3.5 h-3.5" />{authError}</div>}
 
             <form onSubmit={handleAuth} className="flex flex-col gap-4">
@@ -277,7 +284,7 @@ export const App: React.FC = () => {
                 <input type="password" aria-label="Senha" autoComplete={authMode === 'register' ? 'new-password' : 'current-password'} placeholder="Senha (mín. 6 caracteres)" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full bg-[#05140e] border border-emerald-800/60 rounded-xl py-3 pl-10 pr-4 text-white focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/50 transition-all shadow-inner text-sm" required minLength={6} />
               </div>
               <button type="submit" className="w-full py-3.5 mt-2 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 text-white font-black uppercase tracking-widest text-xs shadow-[0_4px_14px_0_rgba(5,150,105,0.39)] hover:bg-gradient-to-r hover:from-emerald-500 hover:to-emerald-600 active:scale-[0.97] transition-all duration-200">
-                {authMode === 'login' ? 'Entrar na Mesa' : 'Criar Conta Grátis'}
+                {authMode === 'login' ? 'Entrar na Mesa' : 'Criar conta e testar PRO'}
               </button>
             </form>
 
@@ -348,7 +355,7 @@ export const App: React.FC = () => {
                 onClick={() => { setAuthMode('register'); setShowLoginScreen(true); }}
                 className="bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 text-xs font-black px-5 py-2.5 rounded-xl shadow-[0_0_20px_rgba(245,158,11,0.3)] hover:scale-105 active:scale-95 transition-all uppercase tracking-wider"
               >
-                Criar Conta Grátis
+                Testar PRO por 3 dias
               </button>
             </div>
 
@@ -367,7 +374,7 @@ export const App: React.FC = () => {
               <a href={telegramCommunityUrl} target="_blank" rel="noopener noreferrer" onClick={() => setMobileMenuOpen(false)} className="text-sm font-semibold text-cyan-300">Comunidade no Telegram</a>
               <div className="pt-3 border-t border-emerald-900/60 flex flex-col gap-3">
                 <button onClick={() => { setAuthMode('login'); setShowLoginScreen(true); }} className="w-full py-2.5 text-center text-xs font-bold text-emerald-400 bg-emerald-950/40 rounded-xl">Entrar</button>
-                <button onClick={() => { setAuthMode('register'); setShowLoginScreen(true); }} className="w-full py-2.5 text-center text-xs font-black text-slate-950 bg-gradient-to-r from-amber-500 to-amber-400 rounded-xl shadow-md">Criar Conta Grátis</button>
+                <button onClick={() => { setAuthMode('register'); setShowLoginScreen(true); }} className="w-full py-2.5 text-center text-xs font-black text-slate-950 bg-gradient-to-r from-amber-500 to-amber-400 rounded-xl shadow-md">Testar PRO por 3 dias</button>
               </div>
             </div>
           )}
@@ -375,35 +382,44 @@ export const App: React.FC = () => {
 
         {/* HERO SECTION */}
         <section className="relative pt-16 pb-24 md:pt-24 md:pb-32 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-900/30 border border-emerald-700/40 text-amber-400 text-xs font-bold mb-6 shadow-inner">
-            <Sparkles className="w-3.5 h-3.5" /> Assistente de estratégia de poker
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/10 border border-amber-400/40 text-amber-300 text-xs font-black mb-6 shadow-inner">
+            <Sparkles className="w-3.5 h-3.5" /> TESTE PRO PARA NOVOS USUÁRIOS ELEGÍVEIS
           </div>
 
           <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black font-serif tracking-tight text-white mb-6 leading-[1.1]">
-            Domine o Pós-Flop e Esmague <br className="hidden sm:inline" />
+            Teste o Poker Vision PRO <br className="hidden sm:inline" />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500">
-              os Seus Oponentes no Poker
+              Grátis por 3 dias
             </span>
           </h1>
 
-          <p className="max-w-2xl mx-auto text-base sm:text-lg text-slate-300 mb-10 leading-relaxed font-normal">
-            Analise o pré-flop grátis, sem cadastro. Confirme seu e-mail e ganhe 3 dias de PRO no primeiro teste, sem cartão, para analisar pré-flop e pós-flop. Depois, continue no pré-flop grátis ou escolha um plano PRO.
+          <p className="max-w-2xl mx-auto text-base sm:text-lg text-slate-300 mb-5 leading-relaxed font-normal">
+            Explore análises de pré-flop e pós-flop com o PRO. Crie sua conta, confirme o e-mail e ative o teste de 72 horas, se elegível. Sem cartão e sem cobrança automática.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-md mx-auto mb-6">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mb-8 text-xs sm:text-sm text-emerald-200">
+            <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-amber-400" /> 3 dias de PRO</span>
+            <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-amber-400" /> Sem cartão</span>
+            <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-amber-400" /> Sem cobrança automática</span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-2xl mx-auto mb-3">
             <button
-              onClick={() => { setShowFreeApp(true); window.scrollTo(0, 0); }}
+              onClick={() => { setAuthMode('register'); setAuthError(''); setShowLoginScreen(true); }}
               className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 font-black rounded-2xl shadow-[0_0_30px_rgba(245,158,11,0.4)] hover:scale-105 active:scale-95 transition-all text-sm uppercase tracking-wider flex items-center justify-center gap-2"
             >
-              Começar Grátis Agora <ArrowRight className="w-4 h-4" />
+              Criar conta e testar PRO <ArrowRight className="w-4 h-4" />
             </button>
-            <a
-              href="#precos"
-              className="w-full sm:w-auto px-8 py-4 bg-[#0c2419] border border-emerald-800/80 text-emerald-300 font-bold rounded-2xl hover:bg-emerald-950/50 hover:text-white transition-all text-sm uppercase tracking-wider text-center"
+            <button
+              onClick={() => { setShowFreeApp(true); window.scrollTo(0, 0); }}
+              className="w-full sm:w-auto px-8 py-4 bg-[#0c2419] border border-emerald-800/80 text-emerald-300 font-bold rounded-2xl hover:bg-emerald-950/50 hover:text-white transition-all text-sm uppercase tracking-wider"
             >
-              Ver Planos PRO
-            </a>
+              Testar pré-flop sem cadastro
+            </button>
           </div>
+          <p className="mb-10 text-xs text-slate-400">
+            Teste disponível uma vez por caixa de e-mail elegível. Após 72 horas, continue no pré-flop gratuito ou <a href="#precos" className="text-amber-300 underline underline-offset-2 hover:text-amber-200">veja os planos PRO</a>.
+          </p>
 
           <div className="max-w-xl mx-auto mb-16 rounded-2xl border border-cyan-800/50 bg-cyan-950/20 px-5 py-4 text-left sm:flex sm:items-center sm:justify-between gap-4">
             <div className="mb-3 sm:mb-0">
@@ -518,7 +534,7 @@ export const App: React.FC = () => {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-3xl mx-auto mb-16">
               <h2 className="text-3xl sm:text-4xl font-black font-serif text-white mb-4">Planos Acessíveis para Todos os Jogadores</h2>
-              <p className="text-sm sm:text-base text-slate-400">Invista menos do que o valor de um buy-in e tenha a ferramenta mais afiada do mercado.</p>
+              <p className="text-sm sm:text-base text-slate-400">Novos usuários elegíveis podem testar o PRO por 3 dias, sem cartão e sem cobrança automática, antes de escolher um plano.</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
@@ -597,6 +613,10 @@ export const App: React.FC = () => {
           <div className="flex flex-col gap-4">
             {[
               {
+                q: "Como funcionam os 3 dias grátis do PRO?",
+                a: "Crie uma conta e confirme seu e-mail. Se essa caixa de e-mail ainda não utilizou o benefício, o teste PRO de 72 horas é ativado automaticamente. Não é necessário cartão e não existe cobrança automática. Ao terminar o período, você continua com o pré-flop gratuito ou pode escolher um plano PRO."
+              },
+              {
                 q: "Como recebo o acesso PRO após o pagamento?",
                 a: "A liberação é 100% automática e instantânea logo após a confirmação do pagamento via Mercado Pago (Pix ou Cartão). A coroa dourada acende na hora no seu app."
               },
@@ -638,7 +658,7 @@ export const App: React.FC = () => {
               <Zap className="w-4 h-4 text-amber-400" />
               <span className="font-serif font-bold text-white">Poker Vision AI</span>
             </div>
-            <div className="flex items-center gap-6">
+            <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
               <button onClick={() => setActiveModal('terms')} className="hover:text-amber-400 transition-colors">Termos de Uso</button>
               <button onClick={() => setActiveModal('privacy')} className="hover:text-amber-400 transition-colors">Política de Privacidade</button>
               <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="hover:text-emerald-400 transition-colors flex items-center gap-1 font-bold text-emerald-400">
@@ -646,6 +666,12 @@ export const App: React.FC = () => {
               </a>
               <a href={telegramCommunityUrl} target="_blank" rel="noopener noreferrer" className="hover:text-cyan-200 transition-colors flex items-center gap-1 font-bold text-cyan-300">
                 <Send className="w-3.5 h-3.5" /> Comunidade Telegram
+              </a>
+              <a href={youtubeUrl} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors flex items-center gap-1 font-bold text-slate-300" aria-label="Visitar canal do Poker Vision AI no YouTube">
+                <Youtube className="w-3.5 h-3.5" /> YouTube
+              </a>
+              <a href={instagramUrl} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors flex items-center gap-1 font-bold text-slate-300" aria-label="Visitar Poker Vision AI no Instagram">
+                <Instagram className="w-3.5 h-3.5" /> Instagram
               </a>
             </div>
             <div>
