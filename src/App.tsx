@@ -3,7 +3,7 @@ import { TablePosition, PokerDecision } from './utils/pokerTypes';
 import { fetchFastDecision, StackDepth, GameMode } from './utils/pokerEngine';
 import { CardPickerModal } from './components/CardPickerModal';
 import { DecisionDisplay } from './components/DecisionDisplay';
-import { Zap, RotateCcw, Swords, Coins, Trophy, Lock, Crown, LogOut, Mail, KeyRound, Loader2, AlertCircle, Clock, ShieldCheck, Sparkles, CheckCircle2, MessageSquare, Menu, X, FileText, ChevronDown, ArrowRight } from 'lucide-react';
+import { Zap, RotateCcw, Swords, Coins, Trophy, Lock, Crown, LogOut, Mail, KeyRound, Loader2, AlertCircle, Clock, ShieldCheck, Sparkles, CheckCircle2, MessageSquare, Menu, X, FileText, ChevronDown, ArrowRight, Send } from 'lucide-react';
 import { auth, googleProvider } from './firebase';
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, reload, signInWithPopup, onAuthStateChanged, signOut, User } from 'firebase/auth';
 
@@ -46,6 +46,8 @@ export const App: React.FC = () => {
 
   // Link do WhatsApp com mensagem automática
   const whatsappUrl = "https://wa.me/5511944870124?text=Ol%C3%A1%2C%20vim%20pelo%20Poker%20Vision%20AI%20e%20quero%20tirar%20uma%20d%C3%BAvida.";
+  // Convite exclusivo para mensurar entradas originadas pelo site.
+  const telegramCommunityUrl = "https://t.me/+9fNz-rH3sWc5ZDIx";
 
   // --- DETETAR RETORNO DO PAGAMENTO ---
   useEffect(() => {
@@ -332,6 +334,7 @@ export const App: React.FC = () => {
               <a href="#como-funciona" className="hover:text-amber-400 transition-colors">Como Funciona</a>
               <a href="#precos" className="hover:text-amber-400 transition-colors">Planos</a>
               <a href="#faq" className="hover:text-amber-400 transition-colors">FAQ</a>
+              <a href={telegramCommunityUrl} target="_blank" rel="noopener noreferrer" className="text-cyan-300 hover:text-cyan-100 transition-colors" aria-label="Entrar na comunidade Poker Vision Academy no Telegram">Comunidade</a>
             </nav>
 
             <div className="hidden md:flex items-center gap-4">
@@ -361,6 +364,7 @@ export const App: React.FC = () => {
               <a href="#como-funciona" onClick={() => setMobileMenuOpen(false)} className="text-sm font-medium text-slate-300">Como Funciona</a>
               <a href="#precos" onClick={() => setMobileMenuOpen(false)} className="text-sm font-medium text-slate-300">Planos</a>
               <a href="#faq" onClick={() => setMobileMenuOpen(false)} className="text-sm font-medium text-slate-300">FAQ</a>
+              <a href={telegramCommunityUrl} target="_blank" rel="noopener noreferrer" onClick={() => setMobileMenuOpen(false)} className="text-sm font-semibold text-cyan-300">Comunidade no Telegram</a>
               <div className="pt-3 border-t border-emerald-900/60 flex flex-col gap-3">
                 <button onClick={() => { setAuthMode('login'); setShowLoginScreen(true); }} className="w-full py-2.5 text-center text-xs font-bold text-emerald-400 bg-emerald-950/40 rounded-xl">Entrar</button>
                 <button onClick={() => { setAuthMode('register'); setShowLoginScreen(true); }} className="w-full py-2.5 text-center text-xs font-black text-slate-950 bg-gradient-to-r from-amber-500 to-amber-400 rounded-xl shadow-md">Criar Conta Grátis</button>
@@ -386,7 +390,7 @@ export const App: React.FC = () => {
             Analise o pré-flop grátis, sem cadastro. Confirme seu e-mail e ganhe 3 dias de PRO no primeiro teste, sem cartão, para analisar pré-flop e pós-flop. Depois, continue no pré-flop grátis ou escolha um plano PRO.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-md mx-auto mb-16">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-md mx-auto mb-6">
             <button
               onClick={() => { setShowFreeApp(true); window.scrollTo(0, 0); }}
               className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 font-black rounded-2xl shadow-[0_0_30px_rgba(245,158,11,0.4)] hover:scale-105 active:scale-95 transition-all text-sm uppercase tracking-wider flex items-center justify-center gap-2"
@@ -398,6 +402,22 @@ export const App: React.FC = () => {
               className="w-full sm:w-auto px-8 py-4 bg-[#0c2419] border border-emerald-800/80 text-emerald-300 font-bold rounded-2xl hover:bg-emerald-950/50 hover:text-white transition-all text-sm uppercase tracking-wider text-center"
             >
               Ver Planos PRO
+            </a>
+          </div>
+
+          <div className="max-w-xl mx-auto mb-16 rounded-2xl border border-cyan-800/50 bg-cyan-950/20 px-5 py-4 text-left sm:flex sm:items-center sm:justify-between gap-4">
+            <div className="mb-3 sm:mb-0">
+              <p className="text-sm font-bold text-white">Participe da Poker Vision Academy</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">Comunidade gratuita com quizzes, dicas e análises educativas de poker no Telegram.</p>
+            </div>
+            <a
+              href={telegramCommunityUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-3 text-xs font-bold text-cyan-200 hover:bg-cyan-500/20 hover:text-white transition-colors"
+              aria-label="Entrar na comunidade gratuita Poker Vision Academy pelo Telegram"
+            >
+              <Send className="h-4 w-4" /> Entrar no Telegram
             </a>
           </div>
 
@@ -623,6 +643,9 @@ export const App: React.FC = () => {
               <button onClick={() => setActiveModal('privacy')} className="hover:text-amber-400 transition-colors">Política de Privacidade</button>
               <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="hover:text-emerald-400 transition-colors flex items-center gap-1 font-bold text-emerald-400">
                 <MessageSquare className="w-3.5 h-3.5" /> Suporte WhatsApp
+              </a>
+              <a href={telegramCommunityUrl} target="_blank" rel="noopener noreferrer" className="hover:text-cyan-200 transition-colors flex items-center gap-1 font-bold text-cyan-300">
+                <Send className="w-3.5 h-3.5" /> Comunidade Telegram
               </a>
             </div>
             <div>
