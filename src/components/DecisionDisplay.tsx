@@ -11,7 +11,7 @@ export const DecisionDisplay: React.FC<Props> = ({ decision }) => {
 
   const isWait = decision.action === 'AGUARDANDO';
   const isFold = decision.action.includes('FOLD');
-  const isRaise = decision.action.includes('RAISE') || decision.action.includes('ALL-IN');
+  const isRaise = decision.action.includes('RAISE') || decision.action.includes('BET') || decision.action.includes('ALL-IN');
   const isCall = decision.action.includes('CALL');
 
   // Cores dinâmicas baseadas na ação
