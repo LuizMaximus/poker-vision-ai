@@ -39,7 +39,7 @@ jobs:
           # O JSON BB-ante ocupa ~148 KB; validar schema e 169 classes no passo seguinte.
           test "$(wc -c < push-fold-ranges-bba-source.json)" -ge 100000
           sha256sum push-fold-ranges-bba-source.json
-      - name: Conferir snapshots da aplicação contra 12.168 classes originais
+      - name: Conferir 24.336 classes 5–12 BB contra fontes originais
         run: |
           npm run audit:licensed-snapshots -- push-fold-ranges-source.json push-fold-ranges-bba-source.json | tee licensed-snapshot-summary.txt
       - name: Comparar baseline 6-max sem ante (referência não é prova GTO)
