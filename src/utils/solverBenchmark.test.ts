@@ -42,7 +42,7 @@ test('benchmark detecta divergência sem fingir que heurística é solver', () =
   assert.deepEqual(report.mismatched[0].accepted,['FOLD']);
 });
 
-test('não compara ranges 8-max, com ante ou ICM com motor 6-max chipEV sem ante', () => {
+test('não compara ranges 8-max, antes divergentes ou ICM com motor de ação chipEV', () => {
   for (const change of [{playerCount:8},{anteBB:1},{objective:'ICM' as const},{rakeBB:0.4}]) {
     const data=dataset([{id:'incompativel',input,frequencies:{'ALL-IN':1}}]);
     Object.assign(data.metadata,change);
@@ -73,4 +73,16 @@ test('não aceita frequências quebradas ou IDs duplicados', () => {
     {id:'duplicado',input,frequencies:{RAISE:1}},
     {id:'duplicado',input,frequencies:{RAISE:1}},
   ])),/duplicado/);
+});
+
+test('benchmark compara apenas ante total compatível com metadados e entrada', () => {
+  const correct = dataset([{id:'com-ante',input:{...input,anteTotalBB:1},frequencies:{'ALL-IN':1}}]);
+  correct.metadata.anteBB = 1;
+  const ok = compareAgainstSolver(correct);
+  assert.equal(ok.compared,1);
+  assert.equal(ok.matched,1);
+  correct.spots[0].input.anteTotalBB = 0;
+  const wrong = compareAgainstSolver(correct);
+  assert.equal(wrong.compared,0);
+  assert.match(wrong.skipped[0].reason,/ante total/);
 });
