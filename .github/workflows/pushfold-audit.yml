@@ -31,7 +31,18 @@ jobs:
             'https://raw.githubusercontent.com/hasuwini77/push-fold-ranges/c913a168742ee39743b4a9c1c0ec645480b533d7/push-fold-ranges.json'
           test "$(wc -c < push-fold-ranges-source.json)" -ge 400000
           sha256sum push-fold-ranges-source.json
-      - name: Comparar apenas spot 6-max first-in sem ante
+      - name: Baixar dataset BB-ante da origem com licença CC BY 4.0
+        run: |
+          curl --fail --location --retry 3 --max-time 60 \
+            --output push-fold-ranges-bba-source.json \
+            'https://www.rangemyhand.com/data/push-fold-ranges-bb-ante.json'
+          # O JSON BB-ante ocupa ~148 KB; validar schema e 169 classes no passo seguinte.
+          test "$(wc -c < push-fold-ranges-bba-source.json)" -ge 100000
+          sha256sum push-fold-ranges-bba-source.json
+      - name: Conferir snapshots da aplicação contra 12.168 classes originais
+        run: |
+          npm run audit:licensed-snapshots -- push-fold-ranges-source.json push-fold-ranges-bba-source.json | tee licensed-snapshot-summary.txt
+      - name: Comparar baseline 6-max sem ante (referência não é prova GTO)
         run: npm run audit:open-pushfold -- push-fold-ranges-source.json --output pushfold-audit-report.json | tee pushfold-audit-summary.txt
       - name: Publicar relatório de auditoria
         uses: actions/upload-artifact@v4
@@ -40,4 +51,5 @@ jobs:
           path: |
             pushfold-audit-report.json
             pushfold-audit-summary.txt
+            licensed-snapshot-summary.txt
           retention-days: 30

@@ -1,5 +1,6 @@
 import { PokerDecision, TablePosition, Suit } from './pokerTypes';
 import type { TableSize } from './tableContext';
+import type { AnteStructure } from './anteStructure';
 
 export type StackDepth = 'low' | 'medium' | 'deep';
 export type GameMode = 'CASH' | 'MTT' | 'SPIN';
@@ -9,10 +10,11 @@ export interface FastDecisionInput {
   board?: string[];
   position: TablePosition;
   tableSize: TableSize;
-  referenceEqualStacks?: boolean; // Confirmação explícita do cenário de estudo 6-max 5–8BB
+  referenceEqualStacks?: boolean; // Confirmação de 6/9-max 5–8 BB, stacks iguais e tipo exato de ante
   stackDepth: StackDepth;
   stackBB: number; // Stack efetivo exato (menor stack envolvido)
   anteTotalBB?: number; // Ante TOTAL no pote, não o valor por jogador
+  anteStructure?: AnteStructure; // BBA 1BB não se confunde com outros antes
   actionToHero: 'unopened' | 'limp' | 'raise' | '3bet';
   aggressorPosition?: TablePosition | null;
   facingSizeBB?: number | null; // Aposta total do agressor pré-flop, em BB

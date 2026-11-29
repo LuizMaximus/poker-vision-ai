@@ -3,6 +3,7 @@ import { TablePosition, PokerDecision } from './utils/pokerTypes';
 import { fetchFastDecision, StackDepth, GameMode } from './utils/pokerEngine';
 import { stackBandFromBB } from './utils/studyContext';
 import { TABLE_POSITIONS, defaultTableSize, type TableSize } from './utils/tableContext';
+import type { AnteStructure } from './utils/anteStructure';
 import { TournamentICMPanel } from './components/TournamentICMPanel';
 import { CardPickerModal } from './components/CardPickerModal';
 import { DecisionDisplay } from './components/DecisionDisplay';
@@ -46,6 +47,7 @@ export const App: React.FC = () => {
   const [stackDepth, setStackDepth] = useState<StackDepth>('medium');
   const [stackBB, setStackBB] = useState<number>(40);
   const [anteTotalBB, setAnteTotalBB] = useState<number>(0);
+  const [anteStructure, setAnteStructure] = useState<AnteStructure>('none');
   const [aggressorPosition, setAggressorPosition] = useState<TablePosition | null>(null);
   const [facingSizeBB, setFacingSizeBB] = useState<number | null>(null);
   const [potBB, setPotBB] = useState<number | null>(null);
@@ -229,7 +231,7 @@ export const App: React.FC = () => {
       }
       setIsCalculating(true);
       const result = await fetchFastDecision({
-        heroHand, board: boardCards, position, stackDepth, stackBB, anteTotalBB, actionToHero, gameMode,
+        heroHand, board: boardCards, position, stackDepth, stackBB, anteTotalBB, anteStructure, actionToHero, gameMode,
         tableSize, referenceEqualStacks: boardCards.length === 0 && referenceEqualStacks,
         aggressorPosition: boardCards.length ? null : aggressorPosition,
         facingSizeBB: boardCards.length ? null : facingSizeBB,
@@ -240,7 +242,7 @@ export const App: React.FC = () => {
     };
     getDecision();
     return () => { isMounted = false; };
-  }, [heroHand, boardCards, position, stackDepth, stackBB, anteTotalBB, tableSize, referenceEqualStacks, aggressorPosition, facingSizeBB, potBB, callBB, actionToHero, gameMode, user, emailVerified, showFreeApp, showLoginScreen]);
+  }, [heroHand, boardCards, position, stackDepth, stackBB, anteTotalBB, anteStructure, tableSize, referenceEqualStacks, aggressorPosition, facingSizeBB, potBB, callBB, actionToHero, gameMode, user, emailVerified, showFreeApp, showLoginScreen]);
 
   const openPro = () => {
     if (user) {
@@ -279,6 +281,7 @@ export const App: React.FC = () => {
     setTableSize(defaultTableSize(mode));
     setGameMode(mode); setHeroHand([]); setBoardCards([]); setAggressorPosition(null);
     setAnteTotalBB(0);
+    setAnteStructure('none');
     setFacingSizeBB(null); setPotBB(null); setCallBB(null);
     setPosition('BTN');
     handleStackChange(mode === 'SPIN' ? 12 : mode === 'CASH' ? 100 : 40);
@@ -293,10 +296,14 @@ export const App: React.FC = () => {
     setReferenceEqualStacks(false);
   };
   const activePositions: readonly TablePosition[] = TABLE_POSITIONS[tableSize];
-  const referenceEligible = gameMode === 'MTT' && tableSize === 6 && anteTotalBB === 0 &&
-    Number.isInteger(stackBB) && stackBB >= 5 && stackBB <= 8 &&
-    boardCards.length === 0 && actionToHero === 'unopened' &&
-    ['UTG','CO','BTN','SB'].includes(position);
+  const sourceAnteEligible = (anteStructure === 'none' && anteTotalBB === 0) ||
+    (anteStructure === 'bb-ante' && anteTotalBB === 1);
+  const sourcePositionEligible = tableSize === 6
+    ? ['UTG','CO','BTN','SB'].includes(position)
+    : tableSize === 9 && ['UTG','UTG2','CO','BTN','SB'].includes(position);
+  const referenceEligible = gameMode === 'MTT' && [6,9].includes(tableSize) &&
+    sourceAnteEligible && Number.isInteger(stackBB) && stackBB >= 5 && stackBB <= 8 &&
+    boardCards.length === 0 && actionToHero === 'unopened' && sourcePositionEligible;
 
   if (user && !emailVerified) {
     return (
@@ -965,7 +972,7 @@ export const App: React.FC = () => {
         )}
 
         <div className="bg-[#07180f] text-emerald-200/70 border border-emerald-900/40 rounded-xl px-3 py-2 text-[10px] leading-relaxed">
-          Ferramenta de estudo heurístico: o ante altera o pote inicial, mas as ações não são recalibradas por solver ou ICM. As pot odds calculam apenas a equidade mínima para pagar.
+          Motor padrão: heurísticas não calibradas por solver/ICM. O modo de consulta licenciada exige stacks iguais, formato correto e ante exatamente correspondente à fonte. Pot odds calculam apenas o preço do call.
         </div>
 
         {gameMode !== 'CASH' && (
@@ -977,23 +984,31 @@ export const App: React.FC = () => {
               <div className="flex items-center gap-1.5 text-xs text-emerald-200">
                 <input id="ante-total-bb" type="number" min="0" max="10" step="0.5" inputMode="decimal"
                   value={Number.isFinite(anteTotalBB) ? anteTotalBB : ''}
-                  onChange={e=>{setReferenceEqualStacks(false);setAnteTotalBB(e.target.value === '' ? 0 : Number(e.target.value));}}
+                  onChange={e=>{const bb=e.target.value === '' ? 0 : Number(e.target.value);setReferenceEqualStacks(false);setAnteTotalBB(bb);setAnteStructure(bb===0?'none':'other');}}
                   className="w-16 rounded-lg bg-[#05140e] border border-emerald-700 px-2 py-1.5 text-right text-white font-bold" />
                 BB
               </div>
             </div>
-            <div className="flex gap-2 mb-2">
-              {[0,0.5,1].map(bb=>(
-                <button type="button" key={bb} onClick={()=>{setReferenceEqualStacks(false);setAnteTotalBB(bb);}}
-                  className={`flex-1 px-2 py-1.5 rounded-lg text-xs font-bold ${anteTotalBB === bb ?
+            <div className="grid grid-cols-3 gap-2 mb-2">
+              {([
+                {id:'none',label:'Sem ante',bb:0},
+                {id:'bb-ante',label:'BB Ante 1',bb:1},
+                {id:'other',label:'Outro ante',bb:anteTotalBB>0?anteTotalBB:0.5},
+              ] as const).map(option=>(
+                <button type="button" key={option.id} onClick={()=>{
+                    setReferenceEqualStacks(false);setAnteStructure(option.id);setAnteTotalBB(option.bb);
+                  }}
+                  aria-pressed={anteStructure===option.id}
+                  className={`rounded-lg px-1 py-2 text-[11px] font-bold ${anteStructure===option.id ?
                     'bg-amber-400 text-slate-950' : 'bg-[#05140e] border border-emerald-800 text-emerald-300'}`}>
-                  {bb.toLocaleString('pt-BR')} BB
+                  {option.label}
                 </button>
               ))}
             </div>
             <p className="text-[10px] text-emerald-200/60 leading-relaxed">
-              Ante TOTAL somado ao pote, não por jogador. Ex.: Big Blind Ante de 1 BB: pote inicial 2,5 BB (SB + BB + ante).
-              Um ante já incluído no pote pós-flop não deve ser somado outra vez.
+              BB Ante 1 = 1 BB pago pelo big blind; pote inicial de 2,5 BB. Em Outro ante, informe o TOTAL dos antes.
+              Um total de 1 BB vindo de antes individuais NÃO é equivalente à fonte BB Ante.
+              Se o pote pós-flop já inclui os antes, não some novamente.
             </p>
           </div>
         )}
@@ -1077,7 +1092,7 @@ export const App: React.FC = () => {
               className="mt-1 accent-amber-400" />
             <span className="text-xs text-emerald-200 leading-relaxed">
               <strong className="text-amber-300 block mb-1">Usar range licenciado de estudo (opcional)</strong>
-              Confirmo cenário MTT 6-max, todos os 6 jogadores com stacks iguais antes dos blinds, 5–8 BB, sem ante, mesa em fold. A base é uma aproximação chip-EV push/fold RangeMyHand v0.3.0 (CC BY 4.0); mãos mistas não recebem ação única.
+              Confirmo cenário MTT {tableSize}-max, todos os {tableSize} jogadores com stacks iguais ANTES dos blinds{anteStructure==='bb-ante'?' e BB ante':''}, 5–8 BB e mesa em fold. O modelo é {anteStructure==='bb-ante'?'BB Ante 1 BB (v0.2.0)':'sem ante (v0.3.0)'}, RangeMyHand CC BY 4.0, chipEV push/fold. Na mesa 9-max, UTG+2 corresponde ao MP da fonte (6 jogadores por agir); MP local não é coberto. Estratégias mistas não recebem ação única.
             </span>
           </label>
         )}
