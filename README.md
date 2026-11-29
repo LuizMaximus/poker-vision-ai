@@ -120,3 +120,19 @@ Execute `npm ci && npm run lint && npm test && npm run build`. O pacote inclui t
 - [David Harville e modelo ICM, explicação matemática](https://shadepoker.com/en/articles/icm-from-first-principles).
 - [Artigo acadêmico: Gambler's Ruin and the ICM](https://projecteuclid.org/journals/statistical-science/volume-37/issue-3/Gamblers-Ruin-and-the-ICM/10.1214/21-STS826).
 - [Big Blind Ante, BARGE Rulebook](https://www.barge.org/rulebook/big-blind-ante.html).
+
+
+## Etapa 6 — Formato da mesa explícito e ranges licenciados first-in
+
+- Interface e API aceitam **mesa com 3, 6 ou 9 jogadores**, com posições próprias. O Spin & Go utiliza 3-handed. A seleção inicial de MTT/Cash é 6-max e pode ser alterada.
+- Posições 9-max: UTG, UTG+1 (UTG1), UTG+2 (UTG2), MP, HJ, CO, BTN, SB, BB. Como o motor original era 6-max, **UTG1/UTG2 usam uma proxy UTG e HJ uma proxy MP** nas heurísticas: não há solver 9-max integrado. A resposta informa a aproximação.
+- Fonte de referência adaptada: **RangeMyHand Nash push/fold ranges (www.rangemyhand.com), versão 0.3.0**, licença **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**, [fonte e metodologia](https://github.com/hasuwini77/push-fold-ranges). Commit da fonte: c913a168742ee39743b4a9c1c0ec645480b533d7. Alteração aplicada ao conteúdo: cada frequência é convertida em P (≥95% shove), F (≤5% shove) ou M (entre esses limiares). Essa compressão perde as frequências exatas e **não configura certificação GTO**.
+- A fonte integrada é somente de **MTT 6-max chipEV, 5/6/7/8 BB inteiros, ante zero, posição UTG/CO/BTN/SB, first-in**, com **todos os 6 jogadores tendo stacks iniciais iguais antes dos blinds**. Não usar a tabela se alguém tiver stack diferente, se houve limp/raise/3-bet, ou se for Spin, 9-max, pós-flop, mesa com ante, bubble/ICM ou cash. As posições MP/BB não estão disponíveis para first-in na tabela licenciada.
+- **Consulta opt-in:** a interface pede confirmação explícita dessas premissas; sem confirmação, o motor mantém a heurística anterior. No modo licenciado a resposta de estratégia mista é apenas **ESTUDO**, sem um shove/fold categórico. Quando se tenta usar o modo licenciado fora do escopo, a API recusa em vez de extrapolar.
+- No benchmark a comparação de **baseline vs consulta licenciada** é **in-sample** (mesma fonte usada para criar o lookup e avaliá-lo). Melhora na concordância desse recorte é esperada, **não equivale a desempenho real, EV superior ou generalização para outros spots**.
+- O uso do material CC BY exige preservar atribuição, licença e indicação de modificações. Não confundir esse dataset público com tabelas proprietárias de outros serviços.
+
+### Testes
+
+Execute \`npm ci && npm run lint && npm test && npm run build\`.
+Há testes adicionais para mesas 3/6/9, mapeamento de posições 9-max, bloqueio da fonte fora do escopo, mãos suited/offsuit, shove/fold/mix da amostra licenciada e regressões das regras anteriores. O workflow \`Auditoria de ranges push-fold\` gera um relatório que diferencia baseline e aderência in-sample.
