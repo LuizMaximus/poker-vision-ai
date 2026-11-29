@@ -1,6 +1,9 @@
 name: Validar fonte BB Ante licenciada
 
 on:
+  push:
+    branches:
+      - 'feat/pushfold-study-9to12-*'
   workflow_dispatch:
 
 permissions:
