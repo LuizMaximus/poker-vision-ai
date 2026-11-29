@@ -17,6 +17,13 @@
 | Respostas em outra árvore de apostas (RAISE etc.) | 152 |
 | Apenas 5 e 8 BB: concordâncias | 1.120 / 1.232 (90,91%) |
 | Apenas 5 e 8 BB: divergências | 112 |
+| Concordância ponderada por combinações (6 pares / 4 suited / 12 offsuit) | 93,40% (17.704 / 18.956 combos comparáveis) |
+| Shoves perdidos (referência: shove; heurística: fold) | **154 classes** |
+| Shoves excessivos (referência: fold; heurística: shove) | **1 classe** |
+| Recall ponderado dos shoves da referência | **78,93%** |
+| Precisão ponderada dos shoves sugeridos pela heurística | **99,91%** |
+
+A diferença entre recall de 78,93% e precisão de 99,91% indica **viés conservador** neste conjunto de spots: o motor prefere fold em várias mãos que a referência empurra como shove, especialmente 5BB. Não extrapolar os percentuais para ICM, ante, Spin ou cash.
 
 As métricas acima são uma **taxa condicional de concordância de ações** com um modelo público aproximado, **não** taxa de acerto GTO, lucro esperado, nem métrica geral de acerto em poker. A referência usa simulações Monte Carlo com 6.000 amostras por pareamento, fictitious play de 220 iterações, sem ICM ou ante. O nosso motor de 10/12 BB pode recomendar RAISE, que é legítimo em uma árvore mais completa, mas **não é comparável** com um jogo que só permite shove/fold.
 
