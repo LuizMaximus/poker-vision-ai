@@ -1,11 +1,14 @@
 import type { PokerDecision, TablePosition, ActionToHero } from './pokerTypes';
 import type { GameMode, StackDepth } from './pokerEngine';
+import { initialPotBB, pureStealRequiredFoldsPercent, validateTournamentAnte } from './tournamentContext';
 
 /**
  * Conservative chip-EV teaching heuristics; NOT a GTO/Nash solver.
  * Uses exact effective BB when supplied; otherwise representative 12/40/100 BB.
  * Opponent position and total raise size affect defensive filters and sizing.
- * Still does not model antes, ICM, rake, payouts, or full opponent ranges.
+ * Reads a total-table ante as dead money for transparent pot/steal math.
+ * Action ranges remain heuristics and are NOT recalculated using ante/ICM solver results.
+ * Still does not model ICM-adjusted ranges, rake, payouts or opponents' hand ranges.
  */
 export interface PreflopDecisionInput {
   heroHand: string[];
@@ -16,6 +19,7 @@ export interface PreflopDecisionInput {
   stackBB?: number;
   aggressorPosition?: TablePosition | null;
   facingSizeBB?: number | null;
+  anteTotalBB?: number;
 }
 
 const RANKS = '23456789TJQKA';
@@ -94,6 +98,9 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
   if (!Number.isFinite(stack) || stack < 1 || stack > 300) {
     return { action: 'ERRO', sizing: '-', rationale: 'Stack efetivo inválido (1 a 300 BB).' };
   }
+  const anteTotalBB = input.anteTotalBB ?? 0;
+  const anteError = validateTournamentAnte(anteTotalBB, gameMode);
+  if (anteError) return { action: 'ERRO', sizing: '-', rationale: anteError };
   const short = stack <= 20;
   const pushFold = stack <= 12;
   const deep = stack >= 50;
@@ -113,102 +120,121 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
   const value = VALUE.has(hand.key);
   const defend = DEFEND.has(hand.key);
   const prefix = hand.key + ':';
+  const respond: typeof result = (action,sizing,reason,depth) => {
+    if (gameMode === 'CASH') return respond(action,sizing,reason,depth);
+    const startPot = initialPotBB(anteTotalBB);
+    let note = ' Pote pré-flop antes de ações voluntárias: ' +
+      startPot.toLocaleString('pt-BR') +
+      ' BB (SB 0,5 + BB 1 + ante total ' + anteTotalBB.toLocaleString('pt-BR') + ').';
+    if (facing === 'unopened' && action === 'RAISE' && !premium) {
+      const open = gameMode === 'SPIN' ? 2 : 2.2;
+      const foldReq = pureStealRequiredFoldsPercent(open,pos,anteTotalBB);
+      if (foldReq !== null) {
+        note += ' Modelo simplificado de roubo puro: exige ~' + foldReq.toLocaleString('pt-BR') +
+          '% de folds se a mão sempre perdesse quando paga; NÃO representa o EV real desta mão.';
+      }
+    }
+    if (anteTotalBB > 0) {
+      note += ' O ante altera o dinheiro morto, mas a frequência de shove/defesa ainda não foi calibrada com solver específico.';
+    }
+    return respond(action,sizing,reason+note,depth);
+  };
 
   if (facing === '3bet') {
     if (premium) {
-      if (allInPrice) return result('CALL', 'Call all-in (até ' + stack + ' BB)', prefix + ' contra all-in não há novo raise possível.' + aggressorNote, stack);
+      if (allInPrice) return respond('CALL', 'Call all-in (até ' + stack + ' BB)', prefix + ' contra all-in não há novo raise possível.' + aggressorNote, stack);
       const jam = short || (stack <= 40 && ['AA', 'KK'].includes(hand.key)) ||
         (raiseBB !== null && raiseBB * 2.3 >= stack);
-      return result(jam ? 'ALL-IN' : 'RAISE', jam ? 'All-in (' + stack + ' BB)' :
+      return respond(jam ? 'ALL-IN' : 'RAISE', jam ? 'All-in (' + stack + ' BB)' :
         numericRaise(2.3, '4-bet ~2,2× a 2,5× a 3-bet'),
         prefix + ' mão premium para continuar por valor contra uma 3-bet.' + aggressorNote, stack);
     }
     if (short && hand.key === 'JJ' && !allInPrice)
-      return result('ALL-IN', 'All-in (' + stack + ' BB)', prefix + ' stack curto e mão forte; re-shove aproximado.', stack);
+      return respond('ALL-IN', 'All-in (' + stack + ' BB)', prefix + ' stack curto e mão forte; re-shove aproximado.', stack);
     if (!expensiveToDefend && !tightAggressor && ((value && !short) || (deep && defend && (pos === 'BTN' || pos === 'BB')))) {
-      return result('CALL', callSizing('Call (valor da 3-bet não informado)'),
+      return respond('CALL', callSizing('Call (valor da 3-bet não informado)'),
         prefix + ' defesa seletiva possível; verificar posição do agressor e preço antes de pagar.', stack);
     }
-    return result('FOLD', '0 BB', prefix + ' contra 3-bet desconhecida, evite defender fora de um range conservador.', stack);
+    return respond('FOLD', '0 BB', prefix + ' contra 3-bet desconhecida, evite defender fora de um range conservador.', stack);
   }
 
   if (facing === 'raise') {
     if (premium || hand.key === 'JJ') {
-      if (allInPrice) return result('CALL', 'Call all-in (até ' + stack + ' BB)',
+      if (allInPrice) return respond('CALL', 'Call all-in (até ' + stack + ' BB)',
         prefix + ' o agressor já está all-in; apenas pagar ou desistir é possível.' + aggressorNote, stack);
       const factor = pos === 'SB' || pos === 'BB' ? 3.5 : 3;
       const jam = short || (raiseBB !== null && raiseBB * factor >= stack);
-      return result(jam ? 'ALL-IN' : 'RAISE', jam ? 'All-in (' + stack + ' BB)' :
+      return respond(jam ? 'ALL-IN' : 'RAISE', jam ? 'All-in (' + stack + ' BB)' :
         numericRaise(factor, pos === 'SB' || pos === 'BB' ? '3-bet ~3,5× a 4× o raise' : '3-bet ~3× o raise'),
         prefix + ' continuar por valor contra um raise.' + aggressorNote, stack);
     }
     if (short) {
       if (!tightAggressor && !expensiveToDefend && late && ['TT', 'AQs', 'AQo'].includes(hand.key)) {
-        return result('ALL-IN', 'All-in (~' + stack + ' BB)',
+        return respond('ALL-IN', 'All-in (~' + stack + ' BB)',
           prefix + ' re-shove possível em posição tardia com stack curto; depende do range do agressor.', stack);
       }
-      return result('FOLD', '0 BB', prefix + ' não comprometa stack curto com defesa marginal contra um raise sem dados do agressor.', stack);
+      return respond('FOLD', '0 BB', prefix + ' não comprometa stack curto com defesa marginal contra um raise sem dados do agressor.', stack);
     }
     if (!expensiveToDefend && (!tightAggressor || ['TT', 'AQs', 'AQo'].includes(hand.key)) &&
       (value || (deep && (defend || (hand.pair && hand.high >= 5))) ||
       ((pos === 'BTN' || pos === 'BB') && (defend || (hand.suited && hand.high >= 9 && hand.high - hand.low <= 1))))) {
-      return result('CALL', callSizing('Call (valor do raise não informado)'),
+      return respond('CALL', callSizing('Call (valor do raise não informado)'),
         prefix + ' defesa situacional, sujeita a pot odds, posição do agressor e rake/ICM.', stack);
     }
-    return result('FOLD', '0 BB', prefix + ' mão fora do range conservador de defesa contra raise não especificado.', stack);
+    return respond('FOLD', '0 BB', prefix + ' mão fora do range conservador de defesa contra raise não especificado.', stack);
   }
 
   if (facing === 'limp') {
     if (pos === 'BB' && !premium && !value && !(defend && hand.high >= 13)) {
-      return result('CHECK', 'Check', prefix + ' no big blind, pode ver o flop sem investir fichas adicionais quando só houve limp.', stack);
+      return respond('CHECK', 'Check', prefix + ' no big blind, pode ver o flop sem investir fichas adicionais quando só houve limp.', stack);
     }
     if (premium || value || (late && canOpen(hand, pos))) {
-      if (stack <= 8) return result('ALL-IN', 'All-in (' + stack + ' BB)',
+      if (stack <= 8) return respond('ALL-IN', 'All-in (' + stack + ' BB)',
         prefix + ' stack curto: não sugerir isolamento convencional acima da pilha disponível.', stack);
       const base = gameMode === 'CASH' ? 4 : 3;
-      return result('RAISE', 'Iso-raise ~' + base + ' BB + 1 BB/limper (máximo ' + stack + ' BB)',
+      return respond('RAISE', 'Iso-raise ~' + base + ' BB + 1 BB/limper (máximo ' + stack + ' BB)',
         prefix + ' isolar limper(s) com mão apta a jogar por valor ou iniciativa. Confirmar quantidade de limpers.', stack);
     }
     if (hand.pair || (hand.suited && hand.high >= 9 && hand.high - hand.low <= 2)) {
-      return result('CALL', 'Completar 1 BB (se aplicável)',
+      return respond('CALL', 'Completar 1 BB (se aplicável)',
         prefix + ' mão especulativa para pote limped; confirmar se há blinds/limpers suficientes.', stack);
     }
-    return result('FOLD', '0 BB', prefix + ' evite entrar de limp com mão fraca sem posição ou plano.', stack);
+    return respond('FOLD', '0 BB', prefix + ' evite entrar de limp com mão fraca sem posição ou plano.', stack);
   }
 
-  if (pos === 'BB') return result('CHECK', 'Check', 'Big blind sem aposta adicional a enfrentar: cheque sua opção.', stack);
+  if (pos === 'BB') return respond('CHECK', 'Check', 'Big blind sem aposta adicional a enfrentar: cheque sua opção.', stack);
   const sbShoveCandidate = tournament && pos === 'SB' && stack <= 12 && canShoveSmallBlindShort(hand, stack);
   if (!sbShoveCandidate && !canOpen(hand, pos))
-    return result('FOLD', '0 BB', prefix + ' fora do range de abertura simplificado para ' + pos + '.', stack);
+    return respond('FOLD', '0 BB', prefix + ' fora do range de abertura simplificado para ' + pos + '.', stack);
 
   if (sbShoveCandidate) {
-    return result('ALL-IN', 'Open shove (' + stack + ' BB)',
+    return respond('ALL-IN', 'Open shove (' + stack + ' BB)',
       prefix + ' oportunidade de blind-versus-blind em pilha curta, aproximada para estudo sem ante/ICM.', stack);
   }
   if (stack <= 8) {
-    return result('ALL-IN', 'Open shove (' + stack + ' BB)',
+    return respond('ALL-IN', 'Open shove (' + stack + ' BB)',
       prefix + ' pilha crítica: evitar open raise fixo superior ou muito próximo do stack.', stack);
   }
 
   if (pushFold && tournament) {
     if (premium && ['AA', 'KK'].includes(hand.key)) {
-      return result('RAISE', 'Open ~2 BB', prefix + ' mão premium; abertura pequena pode induzir ação, sem obrigar shove.', stack);
+      return respond('RAISE', 'Open ~2 BB', prefix + ' mão premium; abertura pequena pode induzir ação, sem obrigar shove.', stack);
     }
     const lateShove = late && ((hand.pair && hand.high >= 5) ||
       (hand.high === 14 && hand.low >= (hand.suited ? 6 : 9)) ||
       (hand.suited && hand.high >= 12 && hand.low >= 10));
     const earlyShove = !late && ((hand.pair && hand.high >= 10) || ['AKs', 'AKo', 'AQs'].includes(hand.key));
     if (lateShove || earlyShove) {
-      return result('ALL-IN', 'Open shove (~' + stack + ' BB)',
+      return respond('ALL-IN', 'Open shove (~' + stack + ' BB)',
         prefix + ' candidato a push/fold chip-EV no stack representativo; não contempla ICM/antes.', stack);
     }
-    return result('RAISE', 'Open ~2 BB', prefix + ' abertura pequena preferível ao shove automático em toda a faixa LOW.', stack);
+    return respond('RAISE', 'Open ~2 BB', prefix + ' abertura pequena preferível ao shove automático em toda a faixa LOW.', stack);
   }
   const openBB = gameMode === 'CASH' ? 2.5 : gameMode === 'SPIN' ? 2 : 2.2;
   if (openBB >= stack) {
-    return result('ALL-IN', 'Open shove (' + stack + ' BB)',
+    return respond('ALL-IN', 'Open shove (' + stack + ' BB)',
       prefix + ' o stack é menor ou igual ao open-raise padrão; não recomendar aposta superior ao stack.', stack);
   }
-  return result('RAISE', 'Open ~' + openBB.toLocaleString('pt-BR') + ' BB',
+  return respond('RAISE', 'Open ~' + openBB.toLocaleString('pt-BR') + ' BB',
     prefix + ' mão dentro da faixa aproximada de abertura de ' + pos + '.', stack);
 }
