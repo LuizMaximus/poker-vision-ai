@@ -109,13 +109,13 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
   const tableError = validateTableContext(gameMode, tableSize, pos, input.aggressorPosition);
   if (tableError) return { action:'ERRO', sizing:'-', rationale:tableError };
   if (input.referenceEqualStacks) {
-    const licensed = gameMode === 'MTT' && tableSize === 6 && facing === 'unopened' &&
+    const licensed = gameMode === 'MTT' && (tableSize === 6 || tableSize === 9) && facing === 'unopened' &&
       anteTotalBB === 0 && Number.isInteger(stack) && stack >= 5 && stack <= 8
-        ? lookupLicensedFirstIn(input.heroHand,pos,stack) : null;
+        ? lookupLicensedFirstIn(input.heroHand,pos,stack,tableSize) : null;
     if (!licensed) return { action:'AGUARDANDO', sizing:'-', rationale:
-      'A consulta licenciada exige MTT 6-max, 5–8 BB inteiros antes dos blinds, mesa em fold, ante zero e posição UTG/CO/BTN/SB. Desative a opção para usar a heurística.' };
+      'A consulta licenciada exige MTT 6/9-max, 5–8 BB inteiros antes dos blinds, todos os stacks iniciais iguais, mesa em fold e ante zero. Posições disponíveis: 6-max UTG/CO/BTN/SB; 9-max UTG/MP/CO/BTN/SB. Desative para usar heurística.' };
     const cite = LICENSED_RANGE_CREDIT + '. Fonte: ' + LICENSED_RANGE_URL +
-      ' · licença ' + LICENSED_RANGE_LICENSE + '. Recorte de estudo: 6 jogadores com stacks iniciais iguais antes dos blinds, chipEV, ante=0, apenas push/fold. Não incorpora ICM nem assegura EV ótimo.';
+      ' · licença ' + LICENSED_RANGE_LICENSE + '. Recorte de estudo: ' + tableSize + ' jogadores com stacks iniciais iguais antes dos blinds, chipEV, ante=0, apenas push/fold. Não incorpora ICM nem assegura EV ótimo.';
     if (licensed.category === 'mixed') return {
       action:'ESTUDO', sizing:'Estratégia mista (5%–95%)',
       rationale:licensed.handClass + ': a referência alterna shove e fold; não há recomendação única. ' + cite,
