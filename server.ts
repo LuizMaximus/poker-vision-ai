@@ -28,6 +28,21 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 10000;
 
 app.use(express.json({ limit: '15mb' }));
 
+/**
+ * Public liveness and release identity. No DB, payment or auth checks here:
+ * Render can respond while external providers are temporarily unavailable.
+ * RENDER_GIT_COMMIT is a documented Render-provided, public-source revision.
+ */
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store');
+  return res.status(200).json({
+    service: 'poker-vision-ai',
+    status: 'ok',
+    revision: process.env.RENDER_GIT_COMMIT ?? null,
+    features: ['table-3-6-9', 'ante-structure', 'licensed-pushfold-5-8', 'icm-study'],
+  });
+});
+
 const firebaseCredential = applicationDefault();
 const firebaseApp = initializeApp({ credential: firebaseCredential, projectId: 'poker-vision-ai' });
 const auth = getAuth(firebaseApp);

@@ -154,3 +154,16 @@ Há testes adicionais para mesas 3/6/9, mapeamento de posições 9-max, bloqueio
 **Auditoria de integridade:** o workflow baixa os dois arquivos originais e verifica **12.168 decisões categóricas** (36 spots × 169 classes × duas fontes) contra os snapshots embarcados, com SHA-256 dos arquivos originais e falha automática diante de diferenças. O benchmark baseline 6-max sem ante continua independente. Execute localmente com `npm run audit:licensed-snapshots -- noante.json bba.json`.
 
 **Transição:** o antigo campo de ante numérico não permite inferir BB Ante a partir de um valor 1. Entradas legadas com ante positivo são tratadas como "Outro ante" e não acessam o range BBA.
+
+## Etapa 8 — Diagnóstico de deploy no Render
+
+A aprovação de `npm run build` no GitHub **não confirma** que o Render publicou o código. Para resolver:
+
+- `GET /api/health` responde sem consultar Firebase/Mercado Pago: `service`, `status`, `revision` e identificadores públicos de features. `revision` é o SHA provido pelo Render por `RENDER_GIT_COMMIT` (nulo fora do Render). Nenhum segredo ou dado de usuários é exposto.
+- O workflow `.github/workflows/render-smoke.yml` executa ao integrar código na `main`, aguardando por até 4 minutos o mesmo SHA publicado pelo Render. Ele testa HTML inicial, uma consulta preflop 6-max sem ante, outra 9-max com Big Blind Ante, dois bloqueios de uso incorreto, autenticação obrigatória de pós-flop e rejeição de Spin 9-max.
+- Se o workflow falhar, consulte a mensagem e os logs em **GitHub Actions → Verificar versão pública Render e API**. Uma falha no endpoint de saúde pode indicar versão antiga, erro de domínio, serviço desativado ou deploy incompleto; **não equivale automaticamente a bug do motor**.
+- Render Free pode ficar suspenso após período sem tráfego; a ferramenta usa timeouts e aguarda recuperação. A política do Render pode alterar essas condições.
+- No painel do Render, confira **Deploys**, serviço publicado **Live**, vínculo com GitHub `LuizMaximus/poker-vision-ai`, branch `main`, auto-deploy habilitado, comandos `npm ci && npm run build` e `npm start`, `NODE_ENV=production`, porta `PORT` e variáveis Firebase/Mercado Pago sem compartilhá-las publicamente.
+- O smoke **não** realiza pagamentos nem grava dados na conta. Um resultado verde não substitui testes manuais de Firebase, fluxo de compra, webhook e uso em Android. Se `RENDER_GIT_COMMIT` estiver ausente ou não corresponder à `main`, a versão é considerada não verificada.
+
+É possível executar a auditoria localmente com `TARGET_URL=https://poker-vision-ai.onrender.com EXPECTED_SHA=<SHA-40> npx tsx scripts/smokeDeployedApp.ts` no Node.js 22, após `npm ci`. Os testes públicos devem ser executados **fora das sessões reais de poker**.
