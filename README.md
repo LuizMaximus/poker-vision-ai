@@ -191,7 +191,7 @@ Atribuição preservada: **RangeMyHand Nash push/fold ranges (www.rangemyhand.co
 - A escolha fica em `localStorage` sob a chave `pva_analytics_consent_v1`; a configuração é reaberta pelo botão **Preferências de métricas** no rodapé da landing e no aplicativo. A recusa desativa a coleta; a revogação desativa novas medições, não apaga eventos históricos já enviados.
 - Cada evento permite **somente** parâmetros enumerados pela taxonomia em `src/utils/funnelEvents.ts`: entrada (header/hero/free_app/pricing/study/auth), método (email/google), plano (mensal/semestral/anual) e contexto (preflop/postflop). Não enviamos e-mail, UID, cartas, stack, estratégia, apostas, nome, pagamento, dados de cartão nem query strings como parâmetros personalizados.
 - Como GA4 pode utilizar identificadores analíticos e cookies depois da autorização, a política foi atualizada e deve receber revisão jurídica antes de expansão comercial. Sem consentimento, esses visitantes não aparecem nesses eventos: **o funil de GA4 será uma amostra opt-in, não necessariamente representativa do tráfego total**.
-- Uso de publicidade personalizada e transmissão de eventos ao Meta não estão habilitados por esta instrumentação.
+- O estado de consentimento GA4 é definido explicitamente com `analytics_storage=granted` somente após permissão. `ad_storage`, `ad_user_data` e `ad_personalization` ficam sempre `denied`, inclusive após aceitar métricas. Ao revogar, `analytics_storage=denied` e a coleta é desabilitada. Não há Pixel Meta nesta etapa.
 
 ### Taxonomia e interpretação (eventos customizados)
 
