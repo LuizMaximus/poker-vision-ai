@@ -57,11 +57,15 @@ export function lookupLicensedFirstIn(
   if (anteStructure !== 'none' && anteStructure !== 'bb-ante') return null;
   const handClass=cardsToStartingHandClass(cards);
   if(!handClass)return null;
+  // O dataset chama "MP" o assento com 6 jogadores por agir.
+  // Na nossa mesa 9-max, esse assento é UTG2. O MP local tem 5 atrás: SEM range.
+  const sourceSeat = tableSize === 9 && position === 'UTG2' ? 'MP' : position;
+  if (tableSize === 9 && position === 'MP') return null;
   const rangeTable = anteStructure === 'bb-ante'
     ? LICENSED_BBA_CATEGORIES
     : tableSize === 9 ? LICENSED_9MAX_CATEGORIES : CODES;
   const key = anteStructure === 'bb-ante'
-    ? tableSize+'max:'+stackBB+':'+position : stackBB+':'+position;
+    ? tableSize+'max:'+stackBB+':'+sourceSeat : stackBB+':'+sourceSeat;
   const code=rangeTable[key]?.[INDEX.get(handClass)??-1];
   if(!code)return null;
   return {handClass,category:code==='P'?'pure-shove':code==='F'?'pure-fold':'mixed'};
