@@ -8,7 +8,12 @@ export interface FastDecisionInput {
   board?: string[];
   position: TablePosition;
   stackDepth: StackDepth;
+  stackBB: number; // Stack efetivo exato (menor stack envolvido)
   actionToHero: 'unopened' | 'limp' | 'raise' | '3bet';
+  aggressorPosition?: TablePosition | null;
+  facingSizeBB?: number | null; // Aposta total do agressor pré-flop, em BB
+  potBB?: number | null; // Pote atual, incluindo aposta rival, antes do call
+  callBB?: number | null; // Quantia para pagar no pós-flop
   gameMode: GameMode;
 }
 
@@ -44,7 +49,7 @@ export async function fetchFastDecision(input: FastDecisionInput, user?: { getId
     return {
       action: 'ERRO',
       sizing: '-',
-      rationale: 'Falha na conexão segura com o motor GTO.',
+      rationale: 'Falha na conexão com o motor estratégico.',
     };
   }
 }
