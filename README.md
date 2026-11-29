@@ -30,7 +30,7 @@ Em produção, rode `npm run build` e inicie com `NODE_ENV=production` e `npm st
 - Stack efetivo pode ser informado **explicitamente em BB (1–300)**. Os presets LOW/MEDIUM/DEEP usam **12/40/100 BB**, respectivamente. A menor pilha envolvida na mão deve ser informada.
 - Raise pré-flop: o usuário pode informar a posição do agressor e o **valor total da aposta**, não apenas quanto falta pagar. Sem esses dados, os ranges permanecem estimativas conservadoras.
 - No pós-flop, o pote atual e o valor a pagar podem ser informados: a matemática calcula **equidade mínima = valor a pagar / (pote atual + valor a pagar)**. O pote atual já inclui a aposta adversária, mas não o call. A ferramenta deliberadamente **não** transforma essa porcentagem em CALL/FOLD sem calcular a equidade contra o range.
-- Ainda faltam **antes, rake, ICM, payouts, stacks da mesa e range do vilão**. Posição do agressor e sizing influenciam filtros heurísticos, mas não reproduzem um solver. Não confiar nas ações para obter lucro nem utilizar onde a sala proíbe assistência em tempo real.
+- O ante total e uma calculadora **independente** de ICM agora estão disponíveis. Ainda faltam **rake, ICM aplicado aos ranges, field com mais de 9 jogadores, payouts por bounties e range do vilão**. Posição do agressor e sizing influenciam filtros heurísticos, mas não reproduzem um solver. Não confiar nas ações para obter lucro nem utilizar onde a sala proíbe assistência em tempo real.
 - No pós-flop, quando o usuário informar quanto precisa pagar, a resposta será apenas **ESTUDO** e mostrará o preço matemático do call. Quando não houver aposta a pagar, a saída continua heurística (BET/CHECK), sem range adversário.
 - As combinações de cinco cartas são ordenadas por um avaliador de showdown, incluindo straight flush, quads, full house, flush, sequência e empates com board compartilhado.
 
@@ -92,3 +92,31 @@ O comparador **não aceita** como equivalentes bases 8-max contra o motor 6-max,
 - [ART/GTO — MTT Ranges](https://artgto.com/mtt-ranges/): demonstração de gráficos com premissas diferentes; **proíbe uso em produtos comerciais sem autorização escrita**, portanto não integrar essas tabelas ao código.
 
 **Próxima dependência:** para validação GTO efetiva, precisamos de exportações autorizadas com exatamente as mesmas premissas e, depois, implementar modelo de antes, rake e ICM antes de comparar contextos em que essas variáveis sejam relevantes.
+
+## Etapa 4 — Ante total e ICM (estudo separado)
+
+### Antes de torneio
+
+- O campo **Ante total na mesa (BB)** representa a contribuição de antes acumulada no pote antes da mão: **não** é valor por jogador. Ex.: Big Blind Ante (BBA) = 1 BB em um nível com SB de 0,5 BB e BB de 1 BB significa **pote inicial = 2,5 BB**.
+- Faixa permitida: 0 a 10 BB de ante total por mão, apenas em MTT/SNG/Spin; o campo é ocultado em Cash e o backend recusa um ante de torneio em Cash.
+- Para um roubo puro first-in contra blinds (sem calls e sem nenhuma equity quando pago), `pureStealRequiredFoldsPercent` calcula o mínimo matemático de folds do oponente. Ex.: BTN open 2,2 BB sem ante exige 59,46% folds; com BBA 1 BB exige 46,81%. **Esta conta não é um range de solver nem uma recomendação de steal**.
+- O cálculo do roubo pressupõe que o ante total seja pago pelo BB (ou esteja inteiramente em dead money de outros jogadores). No formato de **ante individual**, o herói pode já ter contribuído parte do ante e esse limiar de folds não deve ser interpretado como EV exato sem especificar as contribuições individuais.
+- O valor do ante é acrescentado à justificativa pré-flop e ao pote inicial; **não altera automaticamente os ranges de push/fold/call**. Ajustá-los de forma confiável exige simulações compatíveis.
+
+### Calculadora independente de ICM
+
+- A aplicação exibe uma seção recolhível de **Estudo ICM** apenas em MTT/SNG e Spin & Go.
+- Informe os stacks de **todos os jogadores restantes**, 2–9 no total, em BB, e a premiação ordenada (1º, 2º, ...). Para posições não pagas, a calculadora preenche zero automaticamente. Se o torneio ainda tem **mais de 9 jogadores ativos**, não insira apenas uma mesa parcial e não confunda com ICM do field completo.
+- O algoritmo usa o modelo probabilístico **Malmuth–Harville / Independent Chip Model**. Ele calcula probabilidades por posição e equidade esperada de premiação. As equidades somadas devem conservar o total dos pagamentos.
+- Uma simulação opcional de **all-in heads-up** transfere a menor pilha entre herói e um adversário, calcula a equidade de premiação nos cenários de vitória/derrota e apresenta `(ICM antes - ICM se perder) / (ICM se ganhar - ICM se perder)`.
+- No exemplo **100/100/100 fichas**, premiação **50/30/20**, a equidade inicial de cada jogador é 33,33 unidades; o limiar de vitória de um all-in hipotético entre dois jogadores é aproximadamente **57,14%**.
+- **A calculadora ICM não altera as decisões pré-flop**, não estima equidade de mãos ou ranges, não contempla dead money, future-game simulation, side pots, rake, bounties ou fold equity no cenário all-in. Portanto, o limiar de all-in **não é um push/call/fold recomendado**.
+- O mesmo ante **não deve ser somado novamente ao pote pós-flop** se já estiver contabilizado no valor informado.
+
+### Testes e bibliografia
+
+Execute `npm ci && npm run lint && npm test && npm run build`. O pacote inclui testes de conservação de ICM, 2–9 jogadores, payout zerado para não-premiados, simulação contra adversário único, rejeição de dados inválidos e matemática do ante.
+
+- [David Harville e modelo ICM, explicação matemática](https://shadepoker.com/en/articles/icm-from-first-principles).
+- [Artigo acadêmico: Gambler's Ruin and the ICM](https://projecteuclid.org/journals/statistical-science/volume-37/issue-3/Gamblers-Ruin-and-the-ICM/10.1214/21-STS826).
+- [Big Blind Ante, BARGE Rulebook](https://www.barge.org/rulebook/big-blind-ante.html).
