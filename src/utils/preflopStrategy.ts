@@ -1,0 +1,154 @@
+import type { PokerDecision, TablePosition, ActionToHero } from './pokerTypes';
+import type { GameMode, StackDepth } from './pokerEngine';
+
+/**
+ * Conservative chip-EV teaching heuristics; NOT a GTO/Nash solver.
+ * Current UI has stack bands only: representative depths 12/40/100 BB.
+ * Does not model opponent's opener position, bet size, antes, ICM, rake, or range.
+ */
+export interface PreflopDecisionInput {
+  heroHand: string[];
+  position: TablePosition;
+  stackDepth: StackDepth;
+  actionToHero: ActionToHero;
+  gameMode: GameMode;
+}
+
+const RANKS = '23456789TJQKA';
+const PREMIUM = new Set(['AA', 'KK', 'QQ', 'AKs', 'AKo']);
+const VALUE = new Set(['JJ', 'TT', 'AQs', 'AQo', 'AJs', 'KQs']);
+const DEFEND = new Set(['99', '88', '77', 'ATs', 'KJs', 'QJs', 'JTs', 'AJo', 'KQo']);
+
+interface Hand { key: string; high: number; low: number; pair: boolean; suited: boolean }
+
+function getHand(cards: string[]): Hand | null {
+  if (cards.length !== 2 || cards[0] === cards[1]) return null;
+  const parsed = cards.map((card) => {
+    if (!/^[2-9TJQKA][shdc]$/.test(card)) return null;
+    return { rank: card[0], value: RANKS.indexOf(card[0]) + 2, suit: card[1] };
+  });
+  if (!parsed[0] || !parsed[1]) return null;
+  const [a, b] = parsed[0].value >= parsed[1].value ? parsed : [parsed[1], parsed[0]];
+  const pair = a.value === b.value;
+  const suited = a.suit === b.suit;
+  return { key: a.rank + b.rank + (pair ? '' : suited ? 's' : 'o'), high: a.value, low: b.value, pair, suited };
+}
+
+function canOpen(hand: Hand, pos: TablePosition): boolean {
+  const late = pos === 'BTN' || pos === 'SB';
+  const cutoff = pos === 'CO' || late;
+  if (hand.pair) return hand.high >= (pos === 'UTG' ? 7 : pos === 'MP' ? 6 : 2);
+  if (PREMIUM.has(hand.key) || VALUE.has(hand.key)) return true;
+  if (hand.high === 14) {
+    if (hand.suited) return hand.low >= (pos === 'UTG' ? 10 : pos === 'MP' ? 8 : 2);
+    return hand.low >= (pos === 'UTG' ? 12 : pos === 'MP' ? 11 : pos === 'CO' ? 9 : 7);
+  }
+  if (hand.high === 13) {
+    if (hand.suited) return hand.low >= (pos === 'UTG' ? 11 : pos === 'MP' ? 10 : pos === 'CO' ? 8 : 6);
+    return cutoff && hand.low >= (late ? 9 : 10);
+  }
+  if (hand.high === 12) {
+    if (hand.suited) return hand.low >= (pos === 'UTG' ? 11 : pos === 'MP' ? 10 : pos === 'CO' ? 8 : 7);
+    return cutoff && hand.low >= (late ? 10 : 11);
+  }
+  if (hand.high === 11) {
+    if (hand.suited) return hand.low >= (pos === 'UTG' ? 10 : pos === 'MP' ? 9 : pos === 'CO' ? 8 : 7);
+    return late && hand.low >= 10;
+  }
+  if (hand.suited && hand.high - hand.low <= 1) {
+    return hand.high >= (pos === 'UTG' ? 10 : pos === 'MP' ? 9 : pos === 'CO' ? 7 : 6);
+  }
+  return late && hand.suited && hand.high - hand.low === 2 && hand.high >= 8;
+}
+
+function result(action: PokerDecision['action'], sizing: string, reason: string, stack: number): PokerDecision {
+  return { action, sizing, rationale: reason + ' Referência heurística para ~' + stack + ' BB; sem cálculo GTO/ICM ou tamanho exato da aposta adversária.' };
+}
+
+export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDecision {
+  const { position: pos, stackDepth, actionToHero: facing, gameMode } = input;
+  const hand = getHand(input.heroHand);
+  if (!hand) return { action: 'ERRO', sizing: '-', rationale: 'Selecione duas cartas válidas e distintas.' };
+  const stack = stackDepth === 'low' ? 12 : stackDepth === 'medium' ? 40 : 100;
+  const short = stackDepth === 'low';
+  const deep = stackDepth === 'deep';
+  const tournament = gameMode !== 'CASH';
+  const late = pos === 'BTN' || pos === 'CO' || pos === 'SB';
+  const premium = PREMIUM.has(hand.key);
+  const value = VALUE.has(hand.key);
+  const defend = DEFEND.has(hand.key);
+  const prefix = hand.key + ':';
+
+  if (facing === '3bet') {
+    if (premium) {
+      const jam = short || (stackDepth === 'medium' && (hand.key === 'AA' || hand.key === 'KK'));
+      return result(jam ? 'ALL-IN' : 'RAISE', jam ? 'All-in (~' + stack + ' BB)' : '4-bet ~2,2× a 2,5× a 3-bet',
+        prefix + ' mão de topo para continuar por valor contra uma 3-bet.', stack);
+    }
+    if (short && hand.key === 'JJ')
+      return result('ALL-IN', 'All-in (~' + stack + ' BB)', prefix + ' stack curto e mão forte; re-shove aproximado.', stack);
+    if ((value && (deep || !short)) || (deep && defend && (pos === 'BTN' || pos === 'BB'))) {
+      return result('CALL', 'Call (valor da 3-bet não informado)',
+        prefix + ' defesa seletiva possível; verificar posição do agressor e preço antes de pagar.', stack);
+    }
+    return result('FOLD', '0 BB', prefix + ' contra 3-bet desconhecida, evite defender fora de um range conservador.', stack);
+  }
+
+  if (facing === 'raise') {
+    if (premium || hand.key === 'JJ') {
+      const jam = short;
+      return result(jam ? 'ALL-IN' : 'RAISE', jam ? 'All-in (~' + stack + ' BB)' :
+        (pos === 'SB' || pos === 'BB' ? '3-bet ~3,5× a 4× o raise' : '3-bet ~3× o raise'),
+        prefix + ' continue por valor contra um raise; a posição de quem abriu pode alterar a estratégia.', stack);
+    }
+    if (short) {
+      if (late && ['TT', 'AQs', 'AQo'].includes(hand.key)) {
+        return result('ALL-IN', 'All-in (~' + stack + ' BB)',
+          prefix + ' re-shove possível em posição tardia com stack curto; depende do range do agressor.', stack);
+      }
+      return result('FOLD', '0 BB', prefix + ' não comprometa stack curto com defesa marginal contra um raise sem dados do agressor.', stack);
+    }
+    if (value || (deep && (defend || (hand.pair && hand.high >= 5))) ||
+      ((pos === 'BTN' || pos === 'BB') && (defend || (hand.suited && hand.high >= 9 && hand.high - hand.low <= 1)))) {
+      return result('CALL', 'Call (valor do raise não informado)',
+        prefix + ' defesa situacional, sujeita a pot odds, posição do agressor e rake/ICM.', stack);
+    }
+    return result('FOLD', '0 BB', prefix + ' mão fora do range conservador de defesa contra raise não especificado.', stack);
+  }
+
+  if (facing === 'limp') {
+    if (pos === 'BB' && !premium && !value && !(defend && hand.high >= 13)) {
+      return result('CHECK', 'Check', prefix + ' no big blind, pode ver o flop sem investir fichas adicionais quando só houve limp.', stack);
+    }
+    if (premium || value || (late && canOpen(hand, pos))) {
+      const base = gameMode === 'CASH' ? 4 : 3;
+      return result('RAISE', 'Iso-raise ~' + base + ' BB + 1 BB/limper',
+        prefix + ' isolar limper(s) com mão apta a jogar por valor ou iniciativa.', stack);
+    }
+    if (hand.pair || (hand.suited && hand.high >= 9 && hand.high - hand.low <= 2)) {
+      return result('CALL', 'Completar 1 BB (se aplicável)',
+        prefix + ' mão especulativa para pote limped; confirmar se há blinds/limpers suficientes.', stack);
+    }
+    return result('FOLD', '0 BB', prefix + ' evite entrar de limp com mão fraca sem posição ou plano.', stack);
+  }
+
+  if (pos === 'BB') return result('CHECK', 'Check', 'Big blind sem aposta adicional a enfrentar: cheque sua opção.', stack);
+  if (!canOpen(hand, pos)) return result('FOLD', '0 BB', prefix + ' fora do range de abertura simplificado para ' + pos + '.', stack);
+
+  if (short && tournament) {
+    if (premium && ['AA', 'KK'].includes(hand.key)) {
+      return result('RAISE', 'Open ~2 BB', prefix + ' mão premium; abertura pequena pode induzir ação, sem obrigar shove.', stack);
+    }
+    const lateShove = late && ((hand.pair && hand.high >= 5) ||
+      (hand.high === 14 && hand.low >= (hand.suited ? 6 : 9)) ||
+      (hand.suited && hand.high >= 12 && hand.low >= 10));
+    const earlyShove = !late && ((hand.pair && hand.high >= 10) || ['AKs', 'AKo', 'AQs'].includes(hand.key));
+    if (lateShove || earlyShove) {
+      return result('ALL-IN', 'Open shove (~' + stack + ' BB)',
+        prefix + ' candidato a push/fold chip-EV no stack representativo; não contempla ICM/antes.', stack);
+    }
+    return result('RAISE', 'Open ~2 BB', prefix + ' abertura pequena preferível ao shove automático em toda a faixa LOW.', stack);
+  }
+  return result('RAISE', gameMode === 'CASH' ? 'Open ~2,5 BB' : gameMode === 'SPIN' ? 'Open ~2 BB' : 'Open ~2,2 BB',
+    prefix + ' mão dentro da faixa aproximada de abertura de ' + pos + '.', stack);
+}
