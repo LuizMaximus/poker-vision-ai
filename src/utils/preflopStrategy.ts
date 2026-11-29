@@ -3,6 +3,8 @@ import type { GameMode, StackDepth } from './pokerEngine';
 import { initialPotBB, pureStealRequiredFoldsPercent, validateTournamentAnte } from './tournamentContext';
 import { defaultTableSize, heuristicPosition, validateTableContext, type TableSize } from './tableContext';
 import { lookupLicensedFirstIn, LICENSED_RANGE_CREDIT, LICENSED_RANGE_URL, LICENSED_RANGE_LICENSE } from './licensedPushFoldRanges';
+import { LICENSED_BBA_CREDIT, LICENSED_BBA_SOURCE_URL } from './licensedBbAnteRanges';
+import { inferLegacyAnteStructure, validateAnteStructure, type AnteStructure } from './anteStructure';
 
 /**
  * Conservative chip-EV teaching heuristics; NOT a GTO/Nash solver.
@@ -22,6 +24,7 @@ export interface PreflopDecisionInput {
   aggressorPosition?: TablePosition | null;
   facingSizeBB?: number | null;
   anteTotalBB?: number;
+  anteStructure?: AnteStructure;
   tableSize?: TableSize;
   referenceEqualStacks?: boolean;
 }
@@ -105,17 +108,27 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
   const anteTotalBB = input.anteTotalBB ?? 0;
   const anteError = validateTournamentAnte(anteTotalBB, gameMode);
   if (anteError) return { action: 'ERRO', sizing: '-', rationale: anteError };
+  const anteStructure = input.anteStructure ?? inferLegacyAnteStructure(anteTotalBB);
+  const anteStructureError = validateAnteStructure(gameMode, anteStructure, anteTotalBB);
+  if (anteStructureError) return { action: 'ERRO', sizing: '-', rationale: anteStructureError };
   const tableSize = input.tableSize ?? defaultTableSize(gameMode);
   const tableError = validateTableContext(gameMode, tableSize, pos, input.aggressorPosition);
   if (tableError) return { action:'ERRO', sizing:'-', rationale:tableError };
   if (input.referenceEqualStacks) {
+    const validAnte = (anteStructure === 'none' && anteTotalBB === 0) ||
+      (anteStructure === 'bb-ante' && anteTotalBB === 1);
     const licensed = gameMode === 'MTT' && (tableSize === 6 || tableSize === 9) && facing === 'unopened' &&
-      anteTotalBB === 0 && Number.isInteger(stack) && stack >= 5 && stack <= 8
-        ? lookupLicensedFirstIn(input.heroHand,pos,stack,tableSize) : null;
+      validAnte && Number.isInteger(stack) && stack >= 5 && stack <= 8
+        ? lookupLicensedFirstIn(input.heroHand,pos,stack,tableSize,anteStructure) : null;
     if (!licensed) return { action:'AGUARDANDO', sizing:'-', rationale:
-      'A consulta licenciada exige MTT 6/9-max, 5–8 BB inteiros antes dos blinds, todos os stacks iniciais iguais, mesa em fold e ante zero. Posições disponíveis: 6-max UTG/CO/BTN/SB; 9-max UTG/MP/CO/BTN/SB. Desative para usar heurística.' };
-    const cite = LICENSED_RANGE_CREDIT + '. Fonte: ' + LICENSED_RANGE_URL +
-      ' · licença ' + LICENSED_RANGE_LICENSE + '. Recorte de estudo: ' + tableSize + ' jogadores com stacks iniciais iguais antes dos blinds, chipEV, ante=0, apenas push/fold. Não incorpora ICM nem assegura EV ótimo.';
+      'A consulta licenciada exige MTT 6/9-max, 5–8 BB inteiros antes dos blinds, todos os stacks iniciais iguais, mesa em fold e sem ante ou Big Blind Ante exatamente 1 BB. Posições: 6-max UTG/CO/BTN/SB; 9-max UTG/MP/CO/BTN/SB. Outros antes não são suportados.' };
+    const sourceCredit = anteStructure === 'bb-ante' ? LICENSED_BBA_CREDIT : LICENSED_RANGE_CREDIT;
+    const sourceUrl = anteStructure === 'bb-ante' ? LICENSED_BBA_SOURCE_URL : LICENSED_RANGE_URL;
+    const sourceAnte = anteStructure === 'bb-ante' ? 'big blind paga 1 BB de ante (pote morto 2,5 BB)' : 'sem ante (pote morto 1,5 BB)';
+    const cite = sourceCredit + '. Fonte: ' + sourceUrl +
+      ' · licença ' + LICENSED_RANGE_LICENSE + '. Recorte de estudo: ' + tableSize +
+      ' jogadores com stacks iniciais iguais ANTES dos blinds e antes, chipEV, ' + sourceAnte +
+      ', apenas first-in push/fold. Não incorpora ICM nem assegura EV ótimo.';
     if (licensed.category === 'mixed') return {
       action:'ESTUDO', sizing:'Estratégia mista (5%–95%)',
       rationale:licensed.handClass + ': a referência alterna shove e fold; não há recomendação única. ' + cite,
