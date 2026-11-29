@@ -107,3 +107,52 @@ test('MP local 9-max tem cinco por agir e não deve usar MP da fonte com seis',(
   assert.notEqual(lookupLicensedFirstIn(['As','Kh'],'UTG2',5,9),null);
   assert.notEqual(lookupLicensedFirstIn(['As','Kh'],'UTG2',5,9,'bb-ante'),null);
 });
+
+test('5–12 BB são lookup válido nas duas fontes, mas acima disso não',()=>{
+  for(const stackBB of [9,10,11,12]){
+    for(const tableSize of [6,9] as const){
+      for(const anteStructure of ['none','bb-ante'] as const){
+        const position=tableSize===6?'BTN':'UTG2';
+        const found=lookupLicensedFirstIn(['As','Ad'],position,stackBB,tableSize,anteStructure);
+        assert.equal(found?.handClass,'AA',String(tableSize)+' '+anteStructure+' '+stackBB);
+      }
+    }
+  }
+  assert.equal(lookupLicensedFirstIn(['As','Ad'],'BTN',13,6,'none'),null);
+  assert.equal(lookupLicensedFirstIn(['As','Ad'],'BTN',9,3,'none'),null);
+  assert.equal(lookupLicensedFirstIn(['As','Ad'],'BTN',9,6,'other'),null);
+});
+
+test('9–12BB retorna ESTUDO para shove puro, fold puro e mistura; nunca ordem real de shove',()=>{
+  const common={...base,stackBB:10,anteTotalBB:0,anteStructure:'none' as const};
+  const aa=calculatePreflopDecision({...common,heroHand:['As','Ad']});
+  const weak=calculatePreflopDecision({...common,heroHand:['7s','2h']});
+  assert.equal(aa.action,'ESTUDO');
+  assert.equal(weak.action,'ESTUDO');
+  assert.match(aa.sizing,/Árvore push\/fold/);
+  assert.match(aa.rationale,/min-raise/);
+  assert.match(aa.rationale,/NÃO é uma recomendação/);
+  assert.match(weak.rationale,/NÃO é uma recomendação/);
+});
+
+test('9–12BB BBA e 9-max também são somente ESTUDO',()=>{
+  for(const stackBB of [9,10,11,12]){
+    const d=calculatePreflopDecision({...base,stackBB,tableSize:9,position:'UTG2',
+      heroHand:['As','Ad'],anteTotalBB:1,anteStructure:'bb-ante'});
+    assert.equal(d.action,'ESTUDO');
+    assert.match(d.rationale,/v0\.2\.0/);
+  }
+});
+
+test('9–12BB fora de posições publicadas ou com outros antes falha fechado',()=>{
+  for(const fields of [
+    {tableSize:9 as const,position:'MP' as const},
+    {tableSize:9 as const,position:'UTG1' as const},
+    {tableSize:3 as const,gameMode:'SPIN' as const},
+    {anteTotalBB:1,anteStructure:'other' as const},
+    {actionToHero:'raise' as const,aggressorPosition:'CO' as const},
+  ]){
+    const d=calculatePreflopDecision({...base,stackBB:10,...fields});
+    assert.ok(['AGUARDANDO','ERRO'].includes(d.action),JSON.stringify({fields,d}));
+  }
+});
