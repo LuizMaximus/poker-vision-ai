@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { TablePosition, PokerDecision } from './utils/pokerTypes';
 import { fetchFastDecision, StackDepth, GameMode } from './utils/pokerEngine';
 import { stackBandFromBB } from './utils/studyContext';
+import { TournamentICMPanel } from './components/TournamentICMPanel';
 import { CardPickerModal } from './components/CardPickerModal';
 import { DecisionDisplay } from './components/DecisionDisplay';
 import { Zap, RotateCcw, Swords, Coins, Trophy, Lock, Crown, LogOut, Mail, KeyRound, Loader2, AlertCircle, Clock, ShieldCheck, Sparkles, CheckCircle2, MessageSquare, Menu, X, FileText, ChevronDown, ArrowRight, Send, Instagram, Youtube } from 'lucide-react';
@@ -41,6 +42,7 @@ export const App: React.FC = () => {
   const [position, setPosition] = useState<TablePosition>('BTN');
   const [stackDepth, setStackDepth] = useState<StackDepth>('medium');
   const [stackBB, setStackBB] = useState<number>(40);
+  const [anteTotalBB, setAnteTotalBB] = useState<number>(0);
   const [aggressorPosition, setAggressorPosition] = useState<TablePosition | null>(null);
   const [facingSizeBB, setFacingSizeBB] = useState<number | null>(null);
   const [potBB, setPotBB] = useState<number | null>(null);
@@ -208,6 +210,7 @@ export const App: React.FC = () => {
     let isMounted = true;
     const getDecision = async () => {
       if (!Number.isFinite(stackBB) || stackBB < 1 || stackBB > 300 ||
+          !Number.isFinite(anteTotalBB) || anteTotalBB < 0 || anteTotalBB > 10 ||
           (facingSizeBB !== null && (!Number.isFinite(facingSizeBB) || facingSizeBB < 2 || facingSizeBB > 300)) ||
           (potBB !== null && (!Number.isFinite(potBB) || potBB <= 0)) ||
           (callBB !== null && (!Number.isFinite(callBB) || callBB < 0 || callBB > 300)) ||
@@ -223,7 +226,7 @@ export const App: React.FC = () => {
       }
       setIsCalculating(true);
       const result = await fetchFastDecision({
-        heroHand, board: boardCards, position, stackDepth, stackBB, actionToHero, gameMode,
+        heroHand, board: boardCards, position, stackDepth, stackBB, anteTotalBB, actionToHero, gameMode,
         aggressorPosition: boardCards.length ? null : aggressorPosition,
         facingSizeBB: boardCards.length ? null : facingSizeBB,
         potBB: boardCards.length ? potBB : null,
@@ -233,7 +236,7 @@ export const App: React.FC = () => {
     };
     getDecision();
     return () => { isMounted = false; };
-  }, [heroHand, boardCards, position, stackDepth, stackBB, aggressorPosition, facingSizeBB, potBB, callBB, actionToHero, gameMode, user, emailVerified, showFreeApp, showLoginScreen]);
+  }, [heroHand, boardCards, position, stackDepth, stackBB, anteTotalBB, aggressorPosition, facingSizeBB, potBB, callBB, actionToHero, gameMode, user, emailVerified, showFreeApp, showLoginScreen]);
 
   const openPro = () => {
     if (user) {
@@ -265,6 +268,7 @@ export const App: React.FC = () => {
   };
   const handleModeChange = (mode: GameMode) => {
     setGameMode(mode); setHeroHand([]); setBoardCards([]); setAggressorPosition(null);
+    setAnteTotalBB(0);
     setFacingSizeBB(null); setPotBB(null); setCallBB(null);
     setPosition('BTN');
     handleStackChange(mode === 'SPIN' ? 12 : mode === 'CASH' ? 100 : 40);
@@ -920,8 +924,38 @@ export const App: React.FC = () => {
         )}
 
         <div className="bg-[#07180f] text-emerald-200/70 border border-emerald-900/40 rounded-xl px-3 py-2 text-[10px] leading-relaxed">
-          Ferramenta de estudo heurístico: o stack é informado em BB. As pot odds calculam apenas a equidade mínima para pagar, não a equidade da mão contra o range adversário.
+          Ferramenta de estudo heurístico: o ante altera o pote inicial, mas as ações não são recalibradas por solver ou ICM. As pot odds calculam apenas a equidade mínima para pagar.
         </div>
+
+        {gameMode !== 'CASH' && (
+          <div className="bg-[#0c2419] border border-emerald-800/50 rounded-2xl p-3 shadow-lg">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <label htmlFor="ante-total-bb" className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest">
+                Ante total na mesa
+              </label>
+              <div className="flex items-center gap-1.5 text-xs text-emerald-200">
+                <input id="ante-total-bb" type="number" min="0" max="10" step="0.5" inputMode="decimal"
+                  value={Number.isFinite(anteTotalBB) ? anteTotalBB : ''}
+                  onChange={e=>setAnteTotalBB(e.target.value === '' ? 0 : Number(e.target.value))}
+                  className="w-16 rounded-lg bg-[#05140e] border border-emerald-700 px-2 py-1.5 text-right text-white font-bold" />
+                BB
+              </div>
+            </div>
+            <div className="flex gap-2 mb-2">
+              {[0,0.5,1].map(bb=>(
+                <button type="button" key={bb} onClick={()=>setAnteTotalBB(bb)}
+                  className={`flex-1 px-2 py-1.5 rounded-lg text-xs font-bold ${anteTotalBB === bb ?
+                    'bg-amber-400 text-slate-950' : 'bg-[#05140e] border border-emerald-800 text-emerald-300'}`}>
+                  {bb.toLocaleString('pt-BR')} BB
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] text-emerald-200/60 leading-relaxed">
+              Ante TOTAL somado ao pote, não por jogador. Ex.: Big Blind Ante de 1 BB: pote inicial 2,5 BB (SB + BB + ante).
+              Um ante já incluído no pote pós-flop não deve ser somado outra vez.
+            </p>
+          </div>
+        )}
 
         <div className="bg-[#0c2419] border border-emerald-800/50 rounded-2xl p-3 shadow-lg">
           <div className="flex items-center justify-between gap-2 mb-2">
@@ -998,6 +1032,7 @@ export const App: React.FC = () => {
         <div className={`mt-2 mb-8 transition-opacity duration-300 ${isCalculating ? 'opacity-40 scale-[0.98]' : 'opacity-100 scale-100'}`}>
           <DecisionDisplay decision={decision} />
         </div>
+        {gameMode !== 'CASH' && <TournamentICMPanel mode={gameMode} />}
       </main>
 
       {showUpgradeModal && (
