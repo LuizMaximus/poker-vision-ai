@@ -1,0 +1,14 @@
+{
+  "metadata": {
+    "provider": "PREENCHER_PROVEDOR_COM_DIREITOS",
+    "sourceVersion": "PREENCHER_VERSAO",
+    "rights": "pending-permission",
+    "gameMode": "MTT",
+    "playerCount": 6,
+    "anteBB": 0,
+    "rakeBB": 0,
+    "objective": "chipEV",
+    "notes": "Sem ranges incluídos. Preencha apenas com soluções que você tem direito de usar. Modifique rights quando houver autorização."
+  },
+  "spots": []
+}
