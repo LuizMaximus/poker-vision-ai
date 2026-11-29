@@ -51,6 +51,7 @@ test('consulta não usa fonte fora de MTT 6/9-max, stack 5–8, ante compatível
     {stackBB:9},
     {position:'MP' as const},
     {tableSize:9 as const,position:'UTG1' as const},
+    {tableSize:9 as const,position:'MP' as const},
     {tableSize:9 as const,position:'HJ' as const},
   ];
   for(const variant of variants){
@@ -66,13 +67,13 @@ test('9-max tem posições próprias sem chamar range de 6-max',()=>{
 });
 
 test('9-max MP possui tabela própria e posições não publicadas continuam bloqueadas',()=>{
-  const enabled=calculatePreflopDecision({...base,tableSize:9,position:'MP',heroHand:['Ks','5s']});
+  const enabled=calculatePreflopDecision({...base,tableSize:9,position:'UTG2',heroHand:['Ks','5s']});
   const unsupported=calculatePreflopDecision({...base,tableSize:9,position:'HJ'});
   assert.equal(enabled.action,'FOLD');
   assert.match(enabled.rationale,/9 jogadores/);
   assert.equal(unsupported.action,'AGUARDANDO');
-  assert.equal(lookupLicensedFirstIn(['Ks','5s'],'MP',5,9)?.category,'pure-fold');
-  assert.equal(lookupLicensedFirstIn(['Ks','5s'],'MP',5,6),null);
+  assert.equal(lookupLicensedFirstIn(['Ks','5s'],'UTG2',5,9)?.category,'pure-fold');
+  assert.equal(lookupLicensedFirstIn(['Ks','5s'],'UTG2',5,6),null);
 });
 
 test('BB Ante 1 BB abre mãos que a referência sem ante ainda manda fold',()=>{
@@ -86,11 +87,11 @@ test('BB Ante 1 BB abre mãos que a referência sem ante ainda manda fold',()=>{
 });
 
 test('9-max com BB Ante difere do cenário sem ante e não reutiliza ranges de 6-max',()=>{
-  const input={...base,tableSize:9 as const,position:'MP' as const,heroHand:['Ks','5s']};
+  const input={...base,tableSize:9 as const,position:'UTG2' as const,heroHand:['Ks','5s']};
   assert.equal(calculatePreflopDecision({...input,anteTotalBB:0,anteStructure:'none'}).action,'FOLD');
   assert.equal(calculatePreflopDecision({...input,anteTotalBB:1,anteStructure:'bb-ante'}).action,'ALL-IN');
-  assert.equal(lookupLicensedFirstIn(['Ks','5s'],'MP',5,9,'bb-ante')?.category,'pure-shove');
-  assert.equal(lookupLicensedFirstIn(['Ks','5s'],'MP',5,6,'bb-ante'),null);
+  assert.equal(lookupLicensedFirstIn(['Ks','5s'],'UTG2',5,9,'bb-ante')?.category,'pure-shove');
+  assert.equal(lookupLicensedFirstIn(['Ks','5s'],'UTG2',5,6,'bb-ante'),null);
 });
 
 test('BB Ante não é acionado só por anteTotalBB=1 de entrada legada',()=>{
@@ -98,4 +99,11 @@ test('BB Ante não é acionado só por anteTotalBB=1 de entrada legada',()=>{
   assert.equal(legacy.action,'AGUARDANDO');
   const incompatible=calculatePreflopDecision({...base,anteTotalBB:1,anteStructure:'other'});
   assert.equal(incompatible.action,'AGUARDANDO');
+});
+
+test('MP local 9-max tem cinco por agir e não deve usar MP da fonte com seis',()=>{
+  assert.equal(lookupLicensedFirstIn(['As','Kh'],'MP',5,9),null);
+  assert.equal(lookupLicensedFirstIn(['As','Kh'],'MP',5,9,'bb-ante'),null);
+  assert.notEqual(lookupLicensedFirstIn(['As','Kh'],'UTG2',5,9),null);
+  assert.notEqual(lookupLicensedFirstIn(['As','Kh'],'UTG2',5,9,'bb-ante'),null);
 });
