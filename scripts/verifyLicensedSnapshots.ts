@@ -37,7 +37,8 @@ for(const [anteMode,src] of [['none',noAnte],['bb-ante',bba]] as const){
         if(typeof freq!=='number'||!Number.isFinite(freq)||freq<0||freq>1)throw Error('Frequência inválida');
         const expected=freq>=0.95?'pure-shove':freq<=0.05?'pure-fold':'mixed';
         const cards=handClassToCards(src.data.hands[i]);
-        const found=lookupLicensedFirstIn(cards,seat as 'UTG'|'MP'|'CO'|'BTN'|'SB',stackBB,n,anteMode);
+        const heroSeat = n===9 && seat==='MP' ? 'UTG2' : seat;
+        const found=lookupLicensedFirstIn(cards,heroSeat as 'UTG'|'UTG2'|'MP'|'CO'|'BTN'|'SB',stackBB,n,anteMode);
         if(found?.category!==expected)throw Error('Snapshot difere: '+[anteMode,n,seat,stackBB,src.data.hands[i],expected,found?.category].join(' '));
         if(expected==='pure-shove')shove++;
         else if(expected==='mixed')mixed++;
