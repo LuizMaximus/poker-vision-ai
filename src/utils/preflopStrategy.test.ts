@@ -170,3 +170,24 @@ test('pré-flop nunca gera raise numérico acima do stack efetivo (cenários de 
     }
   }
 });
+
+test('ante total altera pote e limiar teórico de steal BTN, não fabrica range GTO', () => {
+  const hand = {heroHand:['Ts','9s'],position:'BTN' as const,stackBB:40,actionToHero:'unopened' as const};
+  const noAnte=decide({...hand,anteTotalBB:0});
+  const withAnte=decide({...hand,anteTotalBB:1});
+  assert.equal(noAnte.action,'RAISE');
+  assert.equal(withAnte.action,'RAISE');
+  assert.match(noAnte.rationale,/1,5 BB/);
+  assert.match(withAnte.rationale,/2,5 BB/);
+  assert.match(noAnte.rationale,/59,46%/);
+  assert.match(withAnte.rationale,/46,81%/);
+  assert.match(withAnte.rationale,/não foi calibrada com solver específico/);
+});
+
+test('cash não aceita ante de torneio e valores malformados são rejeitados',()=>{
+  const cash=decide({gameMode:'CASH',anteTotalBB:1});
+  assert.equal(cash.action,'ERRO');
+  assert.match(cash.rationale,/Cash Game/);
+  assert.equal(decide({anteTotalBB:NaN}).action,'ERRO');
+  assert.equal(decide({anteTotalBB:11}).action,'ERRO');
+});

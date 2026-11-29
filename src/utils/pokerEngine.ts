@@ -9,6 +9,7 @@ export interface FastDecisionInput {
   position: TablePosition;
   stackDepth: StackDepth;
   stackBB: number; // Stack efetivo exato (menor stack envolvido)
+  anteTotalBB?: number; // Ante TOTAL no pote, não o valor por jogador
   actionToHero: 'unopened' | 'limp' | 'raise' | '3bet';
   aggressorPosition?: TablePosition | null;
   facingSizeBB?: number | null; // Aposta total do agressor pré-flop, em BB

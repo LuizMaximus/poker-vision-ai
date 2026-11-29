@@ -53,7 +53,8 @@ export function compareAgainstSolver(
   const expectedPlayers = meta.gameMode === 'SPIN' ? 3 : 6;
   const incompatible: string[] = [];
   if (meta.playerCount !== expectedPlayers) incompatible.push('quantidade de jogadores diferente de ' + expectedPlayers);
-  if (meta.anteBB !== 0) incompatible.push('ante não modelado pelo motor');
+  if (!Number.isFinite(meta.anteBB) || meta.anteBB < 0 || meta.anteBB > 10) incompatible.push('ante total fora de 0–10 BB');
+  if (meta.gameMode === 'CASH' && meta.anteBB > 0) incompatible.push('ante de torneio incompatível com Cash');
   if (meta.objective !== 'chipEV') incompatible.push('ICM não modelado pelo motor');
   if (meta.rakeBB !== 0) incompatible.push('rake não modelado pelo motor');
 
@@ -76,6 +77,8 @@ export function compareAgainstSolver(
     }
     const contextErrors = [...incompatible];
     if (spot.input.gameMode !== meta.gameMode) contextErrors.push('modalidade do spot diferente da referência');
+    if ((spot.input.anteTotalBB ?? 0) !== meta.anteBB)
+      contextErrors.push('ante total do spot não corresponde ao da solução');
     const stack = spot.input.stackBB;
     if (typeof stack !== 'number' || !Number.isFinite(stack) || stack < 1 || stack > 300)
       contextErrors.push('stack exato ausente ou inválido');
