@@ -29,6 +29,9 @@ export const TournamentICMPanel: React.FC<Props> = ({mode}) => {
     try {
       const stacks = parseNumbers(stacksText);
       const prizes = parseNumbers(prizesText);
+      if (mode === 'SPIN' && stacks.length > 3) {
+        throw new Error('Spin & Go: informe apenas os 2 ou 3 jogadores restantes.');
+      }
       const next = calculateICM(stacks,prizes);
       const duel = studyHeadsUpAllInICM(stacks,prizes,heroIndex,villainIndex);
       setResult(next);
