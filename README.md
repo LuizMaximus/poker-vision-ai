@@ -101,7 +101,7 @@ O comparador **não aceita** como equivalentes bases 8-max contra o motor 6-max,
 - Faixa permitida: 0 a 10 BB de ante total por mão, apenas em MTT/SNG/Spin; o campo é ocultado em Cash e o backend recusa um ante de torneio em Cash.
 - Para um roubo puro first-in contra blinds (sem calls e sem nenhuma equity quando pago), `pureStealRequiredFoldsPercent` calcula o mínimo matemático de folds do oponente. Ex.: BTN open 2,2 BB sem ante exige 59,46% folds; com BBA 1 BB exige 46,81%. **Esta conta não é um range de solver nem uma recomendação de steal**.
 - O cálculo do roubo pressupõe que o ante total seja pago pelo BB (ou esteja inteiramente em dead money de outros jogadores). No formato de **ante individual**, o herói pode já ter contribuído parte do ante e esse limiar de folds não deve ser interpretado como EV exato sem especificar as contribuições individuais.
-- O valor do ante é acrescentado à justificativa pré-flop e ao pote inicial; **não altera automaticamente os ranges de push/fold/call**. Ajustá-los de forma confiável exige simulações compatíveis.
+- O valor do ante é acrescentado à justificativa pré-flop e ao pote inicial; no modo heurístico, **não altera automaticamente os ranges de push/fold/call**. Há um recorte de estudo licenciado separado para Big Blind Ante de exatamente 1 BB, com confirmação explícita. Ajustá-los de forma confiável exige simulações compatíveis.
 
 ### Calculadora independente de ICM
 
@@ -125,7 +125,7 @@ Execute `npm ci && npm run lint && npm test && npm run build`. O pacote inclui t
 ## Etapa 6 — Formato da mesa explícito e ranges licenciados first-in
 
 - Interface e API aceitam **mesa com 3, 6 ou 9 jogadores**, com posições próprias. O Spin & Go utiliza 3-handed. A seleção inicial de MTT/Cash é 6-max e pode ser alterada.
-- Posições 9-max: UTG, UTG+1 (UTG1), UTG+2 (UTG2), MP, HJ, CO, BTN, SB, BB. Como o motor original era 6-max, **UTG1/UTG2 usam uma proxy UTG e HJ uma proxy MP** nas heurísticas: não há solver 9-max integrado. A resposta informa a aproximação.
+- Posições 9-max: UTG, UTG+1 (UTG1), UTG+2 (UTG2), MP, HJ, CO, BTN, SB, BB. Como o motor original era 6-max, **UTG1/UTG2 usam uma proxy UTG e HJ uma proxy MP** nas heurísticas: as heurísticas gerais não foram validadas por solver 9-max. A resposta informa a aproximação. No estudo licenciado 9-max, UTG2 corresponde ao assento MP da fonte (seis jogadores por agir); o MP local tem cinco e não possui range específico.
 - Fonte de referência adaptada: **RangeMyHand Nash push/fold ranges (www.rangemyhand.com), versão 0.3.0**, licença **[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**, [fonte e metodologia](https://github.com/hasuwini77/push-fold-ranges). Commit da fonte: c913a168742ee39743b4a9c1c0ec645480b533d7. Alteração aplicada ao conteúdo: cada frequência é convertida em P (≥95% shove), F (≤5% shove) ou M (entre esses limiares). Essa compressão perde as frequências exatas e **não configura certificação GTO**.
 - A fonte integrada é somente de **MTT 6-max chipEV, 5/6/7/8 BB inteiros, ante zero, posição UTG/CO/BTN/SB, first-in**, com **todos os 6 jogadores tendo stacks iniciais iguais antes dos blinds**. Não usar a tabela se alguém tiver stack diferente, se houve limp/raise/3-bet, ou se for Spin, 9-max, pós-flop, mesa com ante, bubble/ICM ou cash. As posições MP/BB não estão disponíveis para first-in na tabela licenciada.
 - **Consulta opt-in:** a interface pede confirmação explícita dessas premissas; sem confirmação, o motor mantém a heurística anterior. No modo licenciado a resposta de estratégia mista é apenas **ESTUDO**, sem um shove/fold categórico. Quando se tenta usar o modo licenciado fora do escopo, a API recusa em vez de extrapolar.
@@ -136,3 +136,21 @@ Execute `npm ci && npm run lint && npm test && npm run build`. O pacote inclui t
 
 Execute \`npm ci && npm run lint && npm test && npm run build\`.
 Há testes adicionais para mesas 3/6/9, mapeamento de posições 9-max, bloqueio da fonte fora do escopo, mãos suited/offsuit, shove/fold/mix da amostra licenciada e regressões das regras anteriores. O workflow \`Auditoria de ranges push-fold\` gera um relatório que diferencia baseline e aderência in-sample.
+
+## Etapa 7 — 9-max real e Big Blind Ante 1 BB, com fontes separadas
+
+**Mudança importante de nomenclatura:** o arquivo RangeMyHand 9-max usa o assento **MP com seis jogadores por agir**. Na interface do nosso 9-max, este assento equivale a **UTG+2 (UTG2)**. O MP local tem cinco jogadores por agir; portanto **não** recebe o range MP da fonte. UTG+1, MP local, HJ e BB não são cobertos por esse conjunto de abertura first-in. O sistema usa o número de jogadores por agir como critério de compatibilidade.
+
+**Fontes e licenças:** RangeMyHand Nash push/fold ranges (www.rangemyhand.com), licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), incluindo utilização comercial com atribuição e indicação de adaptação.
+
+- **Sem ante:** [dataset v0.3.0](https://github.com/hasuwini77/push-fold-ranges), commit fixado `c913a168742ee39743b4a9c1c0ec645480b533d7`. 1,5 BB de dinheiro morto (blinds), stacks antes de postar blinds.
+- **BBA 1 BB:** [dataset v0.2.0](https://www.rangemyhand.com/data/push-fold-ranges-bb-ante.json), em que o big blind paga **sozinho 1 BB de ante**, formando 2,5 BB de dinheiro morto. Stacks iguais **antes de postar blinds e ante**. **Não usar para antes individuais**, mesmo quando o total no pote é 1 BB.
+- Adaptação nas duas fontes: frequências de shove de pelo menos 95% tornam-se classificação *shove*; até 5%, classificação *fold*; as demais são **mistas**. As frequências exatas não foram copiadas e uma classificação mista não gera recomendação categórica.
+
+**Escopo opt-in:** MTT chip-EV, mesas exatamente 6-max ou 9-max, *todos os stacks iniciais iguais*, 5–8 BB inteiros, first-in (todos os jogadores anteriores desistiram), sem ação prévia e posições publicadas na fonte. A UI pede confirmação; a API recusa contextos incompatíveis. **Não há aplicação automática de ranges licenciados ao motor heurístico padrão.**
+
+**Impedimentos:** ICM, PKO, bounty, stacks desiguais, 3-handed, >8 BB, ante individual, 9-max com cinco jogadores por agir na posição MP local, raise/3-bet/limp e pós-flop permanecem fora dessa consulta. Dados usados são aproximações por fictitious play e não demonstram lucratividade, EV exato ou validação solver independente.
+
+**Auditoria de integridade:** o workflow baixa os dois arquivos originais e verifica **12.168 decisões categóricas** (36 spots × 169 classes × duas fontes) contra os snapshots embarcados, com SHA-256 dos arquivos originais e falha automática diante de diferenças. O benchmark baseline 6-max sem ante continua independente. Execute localmente com `npm run audit:licensed-snapshots -- noante.json bba.json`.
+
+**Transição:** o antigo campo de ante numérico não permite inferir BB Ante a partir de um valor 1. Entradas legadas com ante positivo são tratadas como "Outro ante" e não acessam o range BBA.
