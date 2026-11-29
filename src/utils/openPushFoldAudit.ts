@@ -44,6 +44,16 @@ export interface AuditBucket {
   referenceMixed: number;
   outOfTree: number;
   agreementPercent: number | null;
+  missedShoves: number;
+  overShoves: number;
+  comparedCombos: number;
+  agreedCombos: number;
+  missedShoveCombos: number;
+  overShoveCombos: number;
+  referenceShoveCombos: number;
+  correctShoveCombos: number;
+  predictedShoveCombos: number;
+  comboAgreementPercent: number | null;
 }
 export interface AuditMismatch {
   seat: Seat;
@@ -66,6 +76,13 @@ export interface OpenPushFoldAuditReport {
     referenceMixed: number;
     outOfTree: number;
     agreementPercent: number | null;
+    missedShoves: number;
+    overShoves: number;
+    comparedCombos: number;
+    agreedCombos: number;
+    comboWeightedAgreementPercent: number | null;
+    weightedReferenceShoveRecallPercent: number | null;
+    weightedPredictedShovePrecisionPercent: number | null;
     critical5to8: { compared: number; agreed: number; disagreed: number; percent: number | null };
   };
   strongestMismatches: AuditMismatch[];
@@ -82,6 +99,12 @@ const roundPercent = (numerator: number, denominator: number): number | null =>
  * are identical for all combinations; a single representative is enough for
  * this categorical heuristic but NOT for combo-sensitive solvers.
  */
+export function handComboWeight(hand: string): number {
+  if (!HAND.test(hand) || (hand.length === 3 && hand[0] === hand[1]))
+    throw new Error('Classe de mão inválida: ' + hand);
+  return hand.length === 2 ? 6 : hand.endsWith('s') ? 4 : 12;
+}
+
 export function handClassToCards(hand: string): [string, string] {
   if (!HAND.test(hand)) throw new Error('Classe de mão inválida: ' + hand);
   if (hand.length === 2) return [hand[0] + 's', hand[1] + 'h'];
@@ -123,6 +146,9 @@ export function auditOpenPushFold(
     const bucket: AuditBucket = {
       seat, stackBB, total:data.hands.length, compared:0, agreed:0, disagreed:0,
       referenceMixed:0, outOfTree:0, agreementPercent:null,
+      missedShoves:0, overShoves:0, comparedCombos:0, agreedCombos:0,
+      missedShoveCombos:0, overShoveCombos:0, referenceShoveCombos:0,
+      correctShoveCombos:0, predictedShoveCombos:0, comboAgreementPercent:null,
     };
     for(let index=0; index<data.hands.length;index++) {
       const hand = data.hands[index];
@@ -140,10 +166,24 @@ export function auditOpenPushFold(
         continue;
       }
       bucket.compared++;
+      const combos = handComboWeight(hand);
+      bucket.comparedCombos += combos;
       const expected: Action = refFreq >= 0.95 ? 'ALL-IN' : 'FOLD';
-      if (decision.action === expected) bucket.agreed++;
-      else {
+      if (expected === 'ALL-IN') bucket.referenceShoveCombos += combos;
+      if (decision.action === 'ALL-IN') bucket.predictedShoveCombos += combos;
+      if (decision.action === expected) {
+        bucket.agreed++;
+        bucket.agreedCombos += combos;
+        if (expected === 'ALL-IN') bucket.correctShoveCombos += combos;
+      } else {
         bucket.disagreed++;
+        if (expected === 'ALL-IN') {
+          bucket.missedShoves++;
+          bucket.missedShoveCombos += combos;
+        } else {
+          bucket.overShoves++;
+          bucket.overShoveCombos += combos;
+        }
         const severity = expected === 'ALL-IN' ? refFreq : 1-refFreq;
         mismatches.push({
           seat, stackBB, hand,
@@ -153,9 +193,12 @@ export function auditOpenPushFold(
       }
     }
     bucket.agreementPercent = roundPercent(bucket.agreed,bucket.compared);
+    bucket.comboAgreementPercent = roundPercent(bucket.agreedCombos,bucket.comparedCombos);
     buckets.push(bucket);
   }
-  const sum = (key: 'total' | 'compared' | 'agreed' | 'disagreed' | 'referenceMixed' | 'outOfTree') =>
+  const sum = (key: 'total' | 'compared' | 'agreed' | 'disagreed' | 'referenceMixed' | 'outOfTree' |
+    'missedShoves' | 'overShoves' | 'comparedCombos' | 'agreedCombos' |
+    'referenceShoveCombos' | 'correctShoveCombos' | 'predictedShoveCombos') =>
     buckets.reduce((n,b)=>n+b[key],0);
   const critical = buckets.filter(b=>b.stackBB <=8);
   const criticalCompared=critical.reduce((s,b)=>s+b.compared,0);
@@ -168,6 +211,11 @@ export function auditOpenPushFold(
       coveredHands:sum('total'),compared:sum('compared'),agreed:sum('agreed'),
       disagreed:sum('disagreed'),referenceMixed:sum('referenceMixed'),outOfTree:sum('outOfTree'),
       agreementPercent:roundPercent(sum('agreed'),sum('compared')),
+      missedShoves:sum('missedShoves'),overShoves:sum('overShoves'),
+      comparedCombos:sum('comparedCombos'),agreedCombos:sum('agreedCombos'),
+      comboWeightedAgreementPercent:roundPercent(sum('agreedCombos'),sum('comparedCombos')),
+      weightedReferenceShoveRecallPercent:roundPercent(sum('correctShoveCombos'),sum('referenceShoveCombos')),
+      weightedPredictedShovePrecisionPercent:roundPercent(sum('correctShoveCombos'),sum('predictedShoveCombos')),
       critical5to8:{compared:criticalCompared,agreed:criticalAgreed,
         disagreed:critical.reduce((s,b)=>s+b.disagreed,0),percent:roundPercent(criticalAgreed,criticalCompared)},
     },
