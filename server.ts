@@ -10,6 +10,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { calculateDecision, normalizeCard } from './src/utils/pokerHeuristics';
 import { calculatePreflopDecision } from './src/utils/preflopStrategy';
+import { validateTournamentAnte } from './src/utils/tournamentContext';
 import { calculateRequiredEquity, validateStudyContext } from './src/utils/studyContext';
 import { resolveAccess, trialEmailKey } from './accountAccess';
 import type { Stage } from './src/utils/pokerTypes';
@@ -176,7 +177,7 @@ function parseCardList(value: unknown): string[] | null {
 // --- DECISÕES HEURÍSTICAS DOCUMENTADAS (NÃO SOLVER GTO) ---
 app.post('/api/poker/calculate', async (req: Request, res: Response) => {
   try {
-    const { position, stackDepth, actionToHero, gameMode, stackBB, aggressorPosition, facingSizeBB, potBB, callBB } = req.body;
+    const { position, stackDepth, actionToHero, gameMode, stackBB, aggressorPosition, facingSizeBB, potBB, callBB, anteTotalBB } = req.body;
     const heroHand = parseCardList(req.body.heroHand);
     const board = parseCardList(req.body.board ?? []);
     if (!heroHand || heroHand.length !== 2 || !board || ![0, 3, 4, 5].includes(board.length) ||
@@ -190,6 +191,8 @@ app.post('/api/poker/calculate', async (req: Request, res: Response) => {
     }
     const contextError = validateStudyContext({ stackBB, aggressorPosition, facingSizeBB, potBB, callBB }, position, actionToHero, board.length);
     if (contextError) return res.status(400).json({ error: contextError });
+    const anteError = validateTournamentAnte(anteTotalBB, gameMode);
+    if (anteError) return res.status(400).json({ error: anteError });
     const effectiveBB = typeof stackBB === 'number' ? stackBB : stackDepth === 'low' ? 12 : stackDepth === 'deep' ? 100 : 40;
     if (board.length) {
       const user = await authenticatedUser(req);
@@ -229,7 +232,7 @@ app.post('/api/poker/calculate', async (req: Request, res: Response) => {
 
     const decision = calculatePreflopDecision({
       heroHand, position, stackDepth, stackBB: effectiveBB, actionToHero, gameMode,
-      aggressorPosition, facingSizeBB,
+      aggressorPosition, facingSizeBB, anteTotalBB: anteTotalBB ?? 0,
     });
     return res.json(decision);
 
