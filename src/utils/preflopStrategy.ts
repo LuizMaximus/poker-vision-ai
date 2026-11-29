@@ -118,17 +118,26 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
     const validAnte = (anteStructure === 'none' && anteTotalBB === 0) ||
       (anteStructure === 'bb-ante' && anteTotalBB === 1);
     const licensed = gameMode === 'MTT' && (tableSize === 6 || tableSize === 9) && facing === 'unopened' &&
-      validAnte && Number.isInteger(stack) && stack >= 5 && stack <= 8
+      validAnte && Number.isInteger(stack) && stack >= 5 && stack <= 12
         ? lookupLicensedFirstIn(input.heroHand,pos,stack,tableSize,anteStructure) : null;
     if (!licensed) return { action:'AGUARDANDO', sizing:'-', rationale:
-      'A consulta licenciada exige MTT 6/9-max, 5–8 BB inteiros antes dos blinds, todos os stacks iniciais iguais, mesa em fold e sem ante ou Big Blind Ante exatamente 1 BB. Posições: 6-max UTG/CO/BTN/SB; 9-max UTG/UTG+2/CO/BTN/SB (a fonte chama UTG+2 de MP). Outros antes não são suportados.' };
+      'A consulta licenciada exige MTT 6/9-max, 5–12 BB inteiros antes dos blinds, todos os stacks iniciais iguais, mesa em fold e sem ante ou Big Blind Ante exatamente 1 BB. Posições: 6-max UTG/CO/BTN/SB; 9-max UTG/UTG+2/CO/BTN/SB (a fonte chama UTG+2 de MP). Outros antes não são suportados.' };
     const sourceCredit = anteStructure === 'bb-ante' ? LICENSED_BBA_CREDIT : LICENSED_RANGE_CREDIT;
     const sourceUrl = anteStructure === 'bb-ante' ? LICENSED_BBA_SOURCE_URL : LICENSED_RANGE_URL;
     const sourceAnte = anteStructure === 'bb-ante' ? 'big blind paga 1 BB de ante (pote morto 2,5 BB)' : 'sem ante (pote morto 1,5 BB)';
     const cite = sourceCredit + '. Fonte: ' + sourceUrl +
       ' · licença ' + LICENSED_RANGE_LICENSE + '. Recorte de estudo: ' + tableSize +
       ' jogadores com stacks iniciais iguais ANTES dos blinds e antes, chipEV, ' + sourceAnte +
-      ', apenas first-in push/fold. Não incorpora ICM nem assegura EV ótimo.';
+      ', apenas first-in push/fold. Não incorpora ICM nem assegura EV ótimo. Em stacks de 9–12 BB, o modelo não contempla alternativas de min-raise ou limp.';
+    if (stack >= 9) {
+      const label = licensed.category === 'pure-shove' ? 'shove ≥95%' :
+        licensed.category === 'pure-fold' ? 'fold ≥95%' : 'mistura de shove e fold';
+      return {
+        action:'ESTUDO', sizing:'Árvore push/fold: ' + label,
+        rationale:licensed.handClass + ': classificação '+label+
+          ' em uma árvore que SÓ oferece shove ou fold. Como min-raise e outras ações são possíveis nesta profundidade, isso NÃO é uma recomendação de all-in/fold na partida. '+cite,
+      };
+    }
     if (licensed.category === 'mixed') return {
       action:'ESTUDO', sizing:'Estratégia mista (5%–95%)',
       rationale:licensed.handClass + ': a referência alterna shove e fold; não há recomendação única. ' + cite,
