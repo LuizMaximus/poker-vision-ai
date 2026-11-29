@@ -27,11 +27,23 @@ Em produção, rode `npm run build` e inicie com `NODE_ENV=production` e `npm st
 ## Limitações e validação do motor de estratégia
 
 - O sistema utiliza **heurísticas de estudo (chip-EV aproximado)**, não um solver GTO/Nash. Não apresentar as ações como soluções exatas.
-- LOW, MEDIUM e DEEP correspondem a **12, 40 e 100 BB representativos** no motor. A faixa visual não equivale a um stack exato.
-- A posição do agressor, o valor da aposta, os antes, o rake e o ICM não são informados. Logo, as recomendações de defesa e sizing são condicionais, não definitivas.
-- No pós-flop, a aplicação **não recebe o valor da aposta adversária nem o tamanho do pote**. Para não fabricar pot odds, a API restringe as saídas a BET/CHECK em estudo da textura e da mão, sem sugerir CALL contra apostas desconhecidas.
+- Stack efetivo pode ser informado **explicitamente em BB (1–300)**. Os presets LOW/MEDIUM/DEEP usam **12/40/100 BB**, respectivamente. A menor pilha envolvida na mão deve ser informada.
+- Raise pré-flop: o usuário pode informar a posição do agressor e o **valor total da aposta**, não apenas quanto falta pagar. Sem esses dados, os ranges permanecem estimativas conservadoras.
+- No pós-flop, o pote atual e o valor a pagar podem ser informados: a matemática calcula **equidade mínima = valor a pagar / (pote atual + valor a pagar)**. O pote atual já inclui a aposta adversária, mas não o call. A ferramenta deliberadamente **não** transforma essa porcentagem em CALL/FOLD sem calcular a equidade contra o range.
+- Ainda faltam **antes, rake, ICM, payouts, stacks da mesa e range do vilão**. Posição do agressor e sizing influenciam filtros heurísticos, mas não reproduzem um solver. Não confiar nas ações para obter lucro nem utilizar onde a sala proíbe assistência em tempo real.
+- No pós-flop, quando o usuário informar quanto precisa pagar, a resposta será apenas **ESTUDO** e mostrará o preço matemático do call. Quando não houver aposta a pagar, a saída continua heurística (BET/CHECK), sem range adversário.
 - As combinações de cinco cartas são ordenadas por um avaliador de showdown, incluindo straight flush, quads, full house, flush, sequência e empates com board compartilhado.
 
 ### Regressões
 
 Execute `npm ci && npm run lint && npm test && npm run build`. A suíte cobre AA enfrentando raise/3-bet, mãos fracas, stacks e formatos, 47.736 cenários de pré-flop e o desempate das combinações de showdown. Esses testes verificam consistência de software e erros óbvios, mas **não demonstram EV ótimo/GTO nem lucro esperado**. A validação estratégica requer comparação com bases de solver e contexto completo (posição do raiser, valor de aposta, ICM e antes).
+
+### Etapa 2 — Critérios de aceite e exemplos
+
+- MTT, BTN, AJo, **12 BB**: fase de short stack com ação de shove aproximada; com **19 BB**: abertura menor (não generalizar LOW).
+- MTT, BTN, AA, raise prévio **2,5 BB**: 3-bet aproximada **7,5 BB total**; oponente já all-in (valor >= stack efetivo): não é permitido re-aumentar.
+- Preflop frente a raise de UTG recebe filtro de defesa mais conservador do que frente a CO. Não equivale a range de solver.
+- Pós-flop com pote atual de **9 BB** (aposta rival já incluída) e call de **3 BB**: equidade mínima de **25%**. Sem estimativa do range rival, **não recomendar CALL/FOLD**.
+- Rodar `npm ci && npm run lint && npm test && npm run build`. A CI executa essas etapas em PRs e `main`.
+
+Referências conceituais: [PokerStars — Pot Odds](https://www.pokerstars.com/poker/learn/lesson/pot-odds/), [PokerStars — Stacks efetivos](https://www.pokerstars.com/poker/learn/strategies/how-to-play-against-short-stacks-in-poker-tournaments/).
