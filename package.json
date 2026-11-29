@@ -7,7 +7,7 @@
     "dev": "tsx server.ts",
     "build": "vite build",
     "lint": "tsc --noEmit",
-    "test": "tsx --test accountAccess.test.ts src/utils/pokerEngine.test.ts src/utils/preflopStrategy.test.ts src/utils/showdownEvaluator.test.ts src/utils/studyContext.test.ts src/utils/solverBenchmark.test.ts",
+    "test": "tsx --test accountAccess.test.ts src/utils/pokerEngine.test.ts src/utils/preflopStrategy.test.ts src/utils/showdownEvaluator.test.ts src/utils/studyContext.test.ts src/utils/solverBenchmark.test.ts src/utils/icmCalculator.test.ts src/utils/tournamentContext.test.ts",
     "start": "tsx server.ts",
     "benchmark:solver": "tsx scripts/compareSolver.ts"
   },
