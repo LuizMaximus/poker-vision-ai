@@ -81,3 +81,28 @@ test('calculateDecision recommends RAISE on BTN with AA deep stack unopened', ()
   assert.equal(decision.primaryAction, 'RAISE');
   assert.ok(decision.tacticalJustification.includes('Open raise'));
 });
+
+
+test('postflop board-only royal flush is shared, not hero nuts', () => {
+  const hero = [parseCard('2h')!, parseCard('3d')!];
+  const board = ['As', 'Ks', 'Qs', 'Js', 'Ts'].map(c => parseCard(c)!);
+  const result = evaluatePostflop(hero, board);
+  assert.match(result.category, /compartilhada/i);
+  assert.ok(result.strength <= 40);
+});
+
+test('postflop recognizes straight flush with hole card contribution', () => {
+  const hero = [parseCard('8s')!, parseCard('7s')!];
+  const board = ['9s', 'Ts', 'Js', '2d', '3h'].map(c => parseCard(c)!);
+  const result = evaluatePostflop(hero, board);
+  assert.match(result.category, /straight flush/i);
+  assert.equal(result.strength, 100);
+});
+
+test('postflop does not call board-only trips a premium made hand', () => {
+  const hero = [parseCard('2h')!, parseCard('3d')!];
+  const board = ['As', 'Ad', 'Ac', '9c'].map(c => parseCard(c)!);
+  const result = evaluatePostflop(hero, board);
+  assert.match(result.category, /no board/i);
+  assert.ok(result.strength < 50);
+});

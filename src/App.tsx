@@ -853,6 +853,10 @@ export const App: React.FC = () => {
           )}
         </div>
 
+        <div className="bg-[#07180f] text-emerald-200/70 border border-emerald-900/40 rounded-xl px-3 py-2 text-[10px] leading-relaxed">
+          Referência de estudo: decisões pré-flop usam stacks representativos. No pós-flop, faltam pote e aposta adversária para calcular pot odds ou calls.
+        </div>
+
         <div className="bg-[#0c2419] border border-emerald-800/50 rounded-2xl p-3 shadow-lg">
           <span className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest block mb-2">3. Stack Efetivo</span>
           <div className="grid grid-cols-3 gap-2">
@@ -886,9 +890,9 @@ export const App: React.FC = () => {
             </div>
           </div>
           <div className="bg-[#0c2419] border border-emerald-800/50 rounded-2xl p-3 shadow-lg">
-            <span className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest block mb-2">5. Ação Prév.</span>
+            <span className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest block mb-2">5. Ação Pré-Flop</span>
             <div className="flex flex-col gap-1.5">
-              {[{ id: 'unopened', label: 'Mesa em Fold' }, { id: 'limp', label: 'Limpers' }, { id: 'raise', label: 'Raise Prévio' }].map(act => (
+              {[{ id: 'unopened', label: 'Mesa em Fold' }, { id: 'limp', label: 'Limpers' }, { id: 'raise', label: 'Raise Prévio' }, { id: '3bet', label: '3-Bet Prévia' }].map(act => (
                 <button key={act.id} onClick={() => handleActionChange(act.id as any)} className={`py-2 px-1 rounded-lg font-bold text-xs transition-all active:scale-95 ${actionToHero === act.id ? 'bg-amber-400 text-slate-950 shadow-[0_2px_8px_rgba(251,191,36,0.3)] border-amber-300' : 'bg-[#05140e] border border-emerald-800/60 text-emerald-500 hover:border-emerald-600'}`}>{act.label}</button>
               ))}
             </div>
