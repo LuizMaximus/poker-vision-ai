@@ -1,0 +1,39 @@
+name: Auditoria de ranges push-fold (fonte CC BY 4.0)
+
+on:
+  push:
+    branches:
+      - 'audit/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Baixar dataset fixado (não é GTO certificado)
+        run: |
+          curl --fail --location --retry 3 --max-time 50 \
+            --output push-fold-ranges-source.json \
+            'https://raw.githubusercontent.com/hasuwini77/push-fold-ranges/c913a168742ee39743b4a9c1c0ec645480b533d7/push-fold-ranges.json'
+          test "$(wc -c < push-fold-ranges-source.json)" -ge 400000
+          sha256sum push-fold-ranges-source.json
+      - name: Comparar apenas spot 6-max first-in sem ante
+        run: npm run audit:open-pushfold -- push-fold-ranges-source.json --output pushfold-audit-report.json | tee pushfold-audit-summary.txt
+      - name: Publicar relatório de auditoria
+        uses: actions/upload-artifact@v4
+        with:
+          name: pushfold-audit-6max-cc-by-4
+          path: |
+            pushfold-audit-report.json
+            pushfold-audit-summary.txt
+          retention-days: 30
