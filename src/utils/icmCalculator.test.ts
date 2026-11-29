@@ -70,7 +70,7 @@ test('payouts de primeiro a último precisam ser não crescentes e válidos',()=
     [[100],[100]],[[1,2,3,4,5,6,7,8,9,10],[100]],
     [[100,0],[100,0]],[[100,NaN],[100,0]],
     [[100,-5],[100,0]],[[100,50],[0,0]],
-    [[100,50],[20,40]],[[100,50],[100,70]],
+    [[100,50],[20,40]],[[100,50],[70,100]],
     [[100,50],[100,50,20]],
   ]) assert.throws(()=>calculateICM(stacks,prizes));
 });
@@ -86,4 +86,9 @@ test('cenário short vs deep preserva equity e payout ao eliminar o mais curto',
   assert.ok(r.afterLoseEquity < r.beforeEquity);
   near(r.afterLoseEquity,10);
   near(r.transferBB,30);
+});
+
+test('premiação decrescente 100/70 é válida',()=>{
+  const r=calculateICM([100,50],[100,70]);
+  near(r.prizeEquities.reduce((a,b)=>a+b,0),170);
 });
