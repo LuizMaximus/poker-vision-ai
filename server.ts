@@ -9,6 +9,7 @@ import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { calculateDecision, normalizeCard } from './src/utils/pokerHeuristics';
+import { calculatePreflopDecision } from './src/utils/preflopStrategy';
 import { resolveAccess, trialEmailKey } from './accountAccess';
 import type { Stage } from './src/utils/pokerTypes';
 
@@ -171,23 +172,7 @@ function parseCardList(value: unknown): string[] | null {
   return cards.every((card): card is string => card !== null) ? cards : null;
 }
 
-// --- LÓGICA GTO ---
-const getRankVal = (r: string) => '23456789TJQKA'.indexOf(r.toUpperCase());
-function getHandKey(card1: string, card2: string): string {
-  if (!card1 || !card2) return '';
-  const r1 = card1[0]?.toUpperCase();
-  const r2 = card2[0]?.toUpperCase();
-  const isSuited = card1[1]?.toLowerCase() === card2[1]?.toLowerCase();
-  const v1 = getRankVal(r1); const v2 = getRankVal(r2);
-  if (v1 === v2) return `${r1}${r2}`;
-  return v1 > v2 ? `${r1}${r2}${isSuited ? 's' : 'o'}` : `${r2}${r1}${isSuited ? 's' : 'o'}`;
-}
-
-const PREMIUM_HANDS = ['AA', 'KK', 'QQ', 'JJ', 'TT', 'AKs', 'AKo', 'AQs'];
-const STRONG_HANDS = ['99', '88', '77', 'AJs', 'ATs', 'AQo', 'KQs', 'KJs'];
-const PLAYABLE_HANDS = ['66', '55', '44', '33', '22', 'A9s', 'A8s', 'A5s', 'A4s', 'AJo', 'ATo', 'KQo', 'QJs', 'JTs', 'T9s', '98s'];
-const SPIN_PUSH_HANDS = [...PREMIUM_HANDS, ...STRONG_HANDS, ...PLAYABLE_HANDS, 'A2o', 'A3o', 'A4o', 'A5o', 'A6o', 'A7o', 'A8o', 'A9o', 'K9s', 'K8s', 'Q9s'];
-
+// --- DECISÕES HEURÍSTICAS DOCUMENTADAS (NÃO SOLVER GTO) ---
 app.post('/api/poker/calculate', async (req: Request, res: Response) => {
   try {
     const { position, stackDepth, actionToHero, gameMode } = req.body;
@@ -198,7 +183,8 @@ app.post('/api/poker/calculate', async (req: Request, res: Response) => {
         !['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'].includes(position) ||
         !['low', 'medium', 'deep'].includes(stackDepth) ||
         !['unopened', 'limp', 'raise', '3bet'].includes(actionToHero) ||
-        !['CASH', 'MTT', 'SPIN'].includes(gameMode)) {
+        !['CASH', 'MTT', 'SPIN'].includes(gameMode) ||
+        (gameMode === 'SPIN' && !['BTN', 'SB', 'BB'].includes(position))) {
       return res.status(400).json({ error: 'Confira as cartas e as opções da mão.' });
     }
     if (board.length) {
@@ -211,42 +197,24 @@ app.post('/api/poker/calculate', async (req: Request, res: Response) => {
       const result = calculateDecision({
         heroCardsRaw: heroHand, boardCardsRaw: board, stage, position,
         effectiveStackBB: stackDepth === 'low' ? 12 : stackDepth === 'deep' ? 100 : 40,
-        activeVillains: null, actionToHero,
+        // A opção de ação é PRÉ-FLOP: não é informação de aposta pós-flop.
+        activeVillains: null, actionToHero: 'unopened',
       });
-      const rationale = result.tacticalJustification.replace(/\. (?:Combine a fold equity|Busque fechar o draw).*$/, '.');
-      return res.json({ action: result.primaryAction.replace('_', '-'), sizing: result.recommendedBetSize, rationale });
+      const rawAction = result.primaryAction;
+      // Sem tamanho de aposta e pote, não apresentar CALL ou pot odds inventadas.
+      const action = rawAction === 'RAISE' ? 'BET' : rawAction === 'CALL' ? 'CHECK' : rawAction.replace('_', '-');
+      const sizing = action === 'CHECK' ? 'Check' : result.recommendedBetSize;
+      const explanation = rawAction === 'CALL'
+        ? 'Com draw sem aposta adversária pós-flop informada, a opção conservadora é CHECK. O preço de um call não pode ser avaliado.'
+        : result.tacticalJustification.replace('C-bet padrão', 'Aposta orientativa');
+      const rationale = 'Estudo pós-flop sem tamanho do pote, aposta rival ou range adversário; não é solução GTO. ' + explanation;
+      return res.json({ action, sizing, rationale });
     }
 
-    const handKey = getHandKey(heroHand[0], heroHand[1]);
-    const isPremium = PREMIUM_HANDS.includes(handKey); const isStrong = STRONG_HANDS.includes(handKey);
-    const isPlayable = PLAYABLE_HANDS.includes(handKey); const isSpinPush = SPIN_PUSH_HANDS.includes(handKey);
-
-    if (gameMode === 'SPIN') {
-      if (stackDepth === 'low') {
-        if (actionToHero === 'unopened') return res.json(isSpinPush ? { action: 'ALL-IN', sizing: 'Push', rationale: `Nash Shove.` } : { action: 'FOLD', sizing: '0', rationale: 'Fold GTO.' });
-      }
-      return res.json((isPremium || isStrong || isPlayable) ? { action: 'RAISE', sizing: '2.0x BB', rationale: 'Min-raise.' } : { action: 'FOLD', sizing: '0', rationale: 'Fold GTO.' });
-    }
-
-    if (gameMode === 'CASH') {
-      if (actionToHero === 'unopened') {
-        if (isPremium || isStrong) return res.json({ action: 'RAISE', sizing: '3.0x BB', rationale: `Cash: Open-raise maior devido ao Rake.` });
-        if (isPlayable && ['CO', 'BTN'].includes(position)) return res.json({ action: 'RAISE', sizing: '2.5x BB', rationale: `Roubo em posição.` });
-        return res.json({ action: 'FOLD', sizing: '0', rationale: `Fold.` });
-      }
-      if (actionToHero === 'raise') {
-        if (isPremium) return res.json({ action: 'RAISE', sizing: '3-Bet (3.5x)', rationale: `3-Bet valor.` });
-        if ((isStrong || isPlayable) && position === 'BB') return res.json({ action: 'CALL', sizing: 'Call', rationale: `Defesa de BB.` });
-        return res.json({ action: 'FOLD', sizing: '0', rationale: `Fold.` });
-      }
-    }
-
-    if (actionToHero === 'unopened') {
-      if (isPremium || isStrong) return res.json({ action: 'RAISE', sizing: '2.2x BB', rationale: `Open MTT.` });
-      if (isPlayable && ['CO', 'BTN', 'SB'].includes(position)) return res.json({ action: 'RAISE', sizing: '2.0x BB', rationale: `Roubo.` });
-      return res.json({ action: 'FOLD', sizing: '0', rationale: `Fold.` });
-    }
-    return res.json({ action: 'FOLD', sizing: '0', rationale: `Fold padrão.` });
+    const decision = calculatePreflopDecision({
+      heroHand, position, stackDepth, actionToHero, gameMode,
+    });
+    return res.json(decision);
 
   } catch (error) {
     return res.status(500).json({ action: 'ERRO', sizing: '-', rationale: 'Erro interno.' });
