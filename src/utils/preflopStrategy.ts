@@ -121,7 +121,7 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
       validAnte && Number.isInteger(stack) && stack >= 5 && stack <= 8
         ? lookupLicensedFirstIn(input.heroHand,pos,stack,tableSize,anteStructure) : null;
     if (!licensed) return { action:'AGUARDANDO', sizing:'-', rationale:
-      'A consulta licenciada exige MTT 6/9-max, 5–8 BB inteiros antes dos blinds, todos os stacks iniciais iguais, mesa em fold e sem ante ou Big Blind Ante exatamente 1 BB. Posições: 6-max UTG/CO/BTN/SB; 9-max UTG/MP/CO/BTN/SB. Outros antes não são suportados.' };
+      'A consulta licenciada exige MTT 6/9-max, 5–8 BB inteiros antes dos blinds, todos os stacks iniciais iguais, mesa em fold e sem ante ou Big Blind Ante exatamente 1 BB. Posições: 6-max UTG/CO/BTN/SB; 9-max UTG/UTG+2/CO/BTN/SB (a fonte chama UTG+2 de MP). Outros antes não são suportados.' };
     const sourceCredit = anteStructure === 'bb-ante' ? LICENSED_BBA_CREDIT : LICENSED_RANGE_CREDIT;
     const sourceUrl = anteStructure === 'bb-ante' ? LICENSED_BBA_SOURCE_URL : LICENSED_RANGE_URL;
     const sourceAnte = anteStructure === 'bb-ante' ? 'big blind paga 1 BB de ante (pote morto 2,5 BB)' : 'sem ante (pote morto 1,5 BB)';
