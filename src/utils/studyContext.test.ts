@@ -46,3 +46,8 @@ test('equidade requerida: pote atual inclui a aposta adversária', () => {
   assert.equal(calculateRequiredEquity(4,0),null);
   assert.equal(calculateRequiredEquity(NaN,1),null);
 });
+
+test('o valor a pagar não pode ultrapassar o stack efetivo informado', () => {
+  assert.match(validateStudyContext({stackBB:12,potBB:30,callBB:15},'BTN','unopened',3) ?? '', /stack efetivo/);
+  assert.equal(validateStudyContext({stackBB:12,potBB:30,callBB:12},'BTN','unopened',3),null);
+});
