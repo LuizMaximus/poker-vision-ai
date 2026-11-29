@@ -65,17 +65,20 @@ export function compareAgainstSolver(
   for (const spot of data.spots) {
     if (!spot?.id?.trim() || ids.has(spot.id)) throw new Error('Spot sem ID ou ID duplicado: ' + spot?.id);
     ids.add(spot.id);
-    const frequencyValues = Object.values(spot.frequencies ?? {});
+    if (!spot.input) throw new Error('Spot sem entrada: ' + spot.id);
+    const frequencyValues = Object.values(spot.frequencies ?? {}) as unknown[];
+    const frequencySum = frequencyValues.reduce<number>((sum, v) => sum + (typeof v === 'number' ? v : 0), 0);
     if (frequencyValues.length === 0 ||
       Object.keys(spot.frequencies).some(k => !legalActions.includes(k as BenchmarkAction)) ||
       frequencyValues.some(v => typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) ||
-      Math.abs(frequencyValues.reduce((sum, v) => sum + v, 0) - 1) > 0.001) {
+      Math.abs(frequencySum - 1) > 0.001) {
       throw new Error('Frequências inválidas no spot ' + spot.id + '. A soma precisa ser 1.');
     }
     const contextErrors = [...incompatible];
     if (spot.input.gameMode !== meta.gameMode) contextErrors.push('modalidade do spot diferente da referência');
-    if (!Number.isFinite(spot.input.stackBB) || !spot.input.stackBB ||
-      spot.input.stackBB < 1 || spot.input.stackBB > 300) contextErrors.push('stack exato ausente ou inválido');
+    const stack = spot.input.stackBB;
+    if (typeof stack !== 'number' || !Number.isFinite(stack) || stack < 1 || stack > 300)
+      contextErrors.push('stack exato ausente ou inválido');
     if (spot.input.actionToHero === 'raise' || spot.input.actionToHero === '3bet') {
       if (!spot.input.aggressorPosition || !Number.isFinite(spot.input.facingSizeBB)) {
         contextErrors.push('raise/3-bet sem posição do agressor e sizing exato');
