@@ -50,6 +50,9 @@ export function validateStudyContext(
     if (boardLength === 0 || !isBB(input.callBB, 0, STACK_MAX_BB)) {
       return 'Valor a pagar inválido.';
     }
+    if (typeof input.stackBB === 'number' && input.callBB > input.stackBB) {
+      return 'O valor a pagar não pode superar seu stack efetivo: informe o valor efetivamente comprometido no all-in.';
+    }
     if (input.callBB > 0 && (input.potBB === undefined || input.potBB === null)) {
       return 'Informe o pote atual (incluindo a aposta rival) para calcular pot odds.';
     }
