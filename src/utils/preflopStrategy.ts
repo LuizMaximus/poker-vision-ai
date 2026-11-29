@@ -121,7 +121,7 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
   const defend = DEFEND.has(hand.key);
   const prefix = hand.key + ':';
   const respond: typeof result = (action,sizing,reason,depth) => {
-    if (gameMode === 'CASH') return respond(action,sizing,reason,depth);
+    if (gameMode === 'CASH') return result(action,sizing,reason,depth);
     const startPot = initialPotBB(anteTotalBB);
     let note = ' Pote pré-flop antes de ações voluntárias: ' +
       startPot.toLocaleString('pt-BR') +
@@ -137,7 +137,7 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
     if (anteTotalBB > 0) {
       note += ' O ante altera o dinheiro morto, mas a frequência de shove/defesa ainda não foi calibrada com solver específico.';
     }
-    return respond(action,sizing,reason+note,depth);
+    return result(action,sizing,reason+note,depth);
   };
 
   if (facing === '3bet') {
