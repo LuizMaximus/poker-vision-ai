@@ -15,7 +15,7 @@ test('snapshot de referência distingue shove, fold e mistura em 5BB BTN',()=>{
   assert.deepEqual(lookupLicensedFirstIn(['Ks','5s'],'BTN',5),{handClass:'K5s',category:'pure-shove'});
   assert.deepEqual(lookupLicensedFirstIn(['7s','2h'],'BTN',5),{handClass:'72o',category:'pure-fold'});
   assert.deepEqual(lookupLicensedFirstIn(['Qs','5s'],'BTN',5),{handClass:'Q5s',category:'mixed'});
-  assert.equal(lookupLicensedFirstIn(['Ks','5s'],'BTN',9),null);
+  assert.equal(lookupLicensedFirstIn(['Ks','5s'],'BTN',13),null);
   assert.equal(lookupLicensedFirstIn(['Ks','5s'],'MP',5),null);
   assert.ok(LICENSED_RANGE_CREDIT.includes('CC BY 4.0'));
 });
@@ -40,7 +40,7 @@ test('frequência mista não vira shove categórico',()=>{
   assert.match(d.rationale,/alterna shove e fold/);
 });
 
-test('consulta não usa fonte fora de MTT 6/9-max, stack 5–8, ante compatível, first-in',()=>{
+test('consulta não usa fonte fora de MTT 6/9-max, stack 5–12, ante compatível, first-in',()=>{
   const variants=[
     {tableSize:3 as const},
     {gameMode:'SPIN' as const,tableSize:3 as const},
@@ -48,7 +48,7 @@ test('consulta não usa fonte fora de MTT 6/9-max, stack 5–8, ante compatível
     {anteTotalBB:1,anteStructure:'other' as const},
     {anteTotalBB:0.5,anteStructure:'bb-ante' as const},
     {actionToHero:'raise' as const,aggressorPosition:'CO' as const},
-    {stackBB:9},
+    {stackBB:13},
     {position:'MP' as const},
     {tableSize:9 as const,position:'UTG1' as const},
     {tableSize:9 as const,position:'MP' as const},
