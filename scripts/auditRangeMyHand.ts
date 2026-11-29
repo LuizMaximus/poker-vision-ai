@@ -29,6 +29,7 @@ if (!inputFile || inputFile.startsWith('--') || (outputFlag >= 0 && !outputFile)
       perSpot: report.buckets.map(b=>({
         position:b.seat,stackBB:b.stackBB,agreement:b.agreementPercent,
         compared:b.compared,disagreed:b.disagreed,mixed:b.referenceMixed,outOfTree:b.outOfTree,
+        comboAgreement:b.comboAgreementPercent,missedShoves:b.missedShoves,overShoves:b.overShoves,
       })),
       topDisagreements:report.strongestMismatches.slice(0,15),
     },null,2));
