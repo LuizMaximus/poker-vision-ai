@@ -36,7 +36,8 @@ jobs:
           curl --fail --location --retry 3 --max-time 60 \
             --output push-fold-ranges-bba-source.json \
             'https://www.rangemyhand.com/data/push-fold-ranges-bb-ante.json'
-          test "$(wc -c < push-fold-ranges-bba-source.json)" -ge 400000
+          # O JSON BB-ante ocupa ~148 KB; validar schema e 169 classes no passo seguinte.
+          test "$(wc -c < push-fold-ranges-bba-source.json)" -ge 100000
           sha256sum push-fold-ranges-bba-source.json
       - name: Conferir snapshots da aplicação contra 12.168 classes originais
         run: |
