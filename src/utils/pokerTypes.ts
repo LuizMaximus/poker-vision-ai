@@ -7,7 +7,7 @@ export interface CardObject {
   suit: Suit;
 }
 
-export type Position = 'UTG' | 'MP' | 'CO' | 'BTN' | 'SB' | 'BB';
+export type Position = 'UTG' | 'UTG1' | 'UTG2' | 'MP' | 'HJ' | 'CO' | 'BTN' | 'SB' | 'BB';
 export type TablePosition = Position;
 export interface PokerDecision {
   action: string;
