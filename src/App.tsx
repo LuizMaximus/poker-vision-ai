@@ -210,6 +210,9 @@ export const App: React.FC = () => {
 
   const handlePayment = async (plan: 'mensal' | 'semestral' | 'anual' = selectedPlan) => {
     if (!user) {
+      // Um visitante clicando em assinar precisa ver CADASTRO, não apenas LOGIN.
+      trackFunnelEvent('pva_signup_intent', { entry_point:'pricing' });
+      setAuthMode('register');
       setShowUpgradeModal(false);
       setShowLoginScreen(true);
       return;
