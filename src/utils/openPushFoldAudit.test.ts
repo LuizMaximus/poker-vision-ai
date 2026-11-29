@@ -5,7 +5,7 @@ import type { PokerDecision } from './pokerTypes';
 
 const rankOrder = 'AKQJT98765432';
 const hands = [...rankOrder].flatMap((r,i) =>
-  [...rankOrder].map((other,j) => i === j ? r+r : r+other+(i<j?'s':'o')));
+  [...rankOrder].map((other,j) => i === j ? r+r : i<j ? r+other+'s' : other+r+'o'));
 const positions = [{seat:'UTG',behind:5},{seat:'CO',behind:3},{seat:'BTN',behind:2},{seat:'SB',behind:1}];
 
 function fixture(): OpenPushFoldReference {
