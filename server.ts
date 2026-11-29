@@ -11,6 +11,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { calculateDecision, normalizeCard } from './src/utils/pokerHeuristics';
 import { calculatePreflopDecision } from './src/utils/preflopStrategy';
 import { validateTournamentAnte } from './src/utils/tournamentContext';
+import { defaultTableSize, validateTableContext, type TableSize } from './src/utils/tableContext';
 import { calculateRequiredEquity, validateStudyContext } from './src/utils/studyContext';
 import { resolveAccess, trialEmailKey } from './accountAccess';
 import type { Stage } from './src/utils/pokerTypes';
@@ -177,18 +178,22 @@ function parseCardList(value: unknown): string[] | null {
 // --- DECISÕES HEURÍSTICAS DOCUMENTADAS (NÃO SOLVER GTO) ---
 app.post('/api/poker/calculate', async (req: Request, res: Response) => {
   try {
-    const { position, stackDepth, actionToHero, gameMode, stackBB, aggressorPosition, facingSizeBB, potBB, callBB, anteTotalBB } = req.body;
+    const { position, stackDepth, actionToHero, gameMode, stackBB, aggressorPosition, facingSizeBB, potBB, callBB, anteTotalBB, tableSize, referenceEqualStacks } = req.body;
     const heroHand = parseCardList(req.body.heroHand);
     const board = parseCardList(req.body.board ?? []);
     if (!heroHand || heroHand.length !== 2 || !board || ![0, 3, 4, 5].includes(board.length) ||
         new Set([...heroHand, ...board]).size !== heroHand.length + board.length ||
-        !['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'].includes(position) ||
+        !['UTG', 'UTG1', 'UTG2', 'MP', 'HJ', 'CO', 'BTN', 'SB', 'BB'].includes(position) ||
         !['low', 'medium', 'deep'].includes(stackDepth) ||
         !['unopened', 'limp', 'raise', '3bet'].includes(actionToHero) ||
         !['CASH', 'MTT', 'SPIN'].includes(gameMode) ||
-        (gameMode === 'SPIN' && !['BTN', 'SB', 'BB'].includes(position))) {
+        (referenceEqualStacks !== undefined && typeof referenceEqualStacks !== 'boolean')) {
       return res.status(400).json({ error: 'Confira as cartas e as opções da mão.' });
     }
+    const actualTableSize: TableSize = tableSize === undefined ? defaultTableSize(gameMode) : tableSize;
+    const tableError = validateTableContext(gameMode, actualTableSize, position, aggressorPosition);
+    if (tableError) return res.status(400).json({ error: tableError });
+    if (board.length > 0 && referenceEqualStacks) return res.status(400).json({ error: 'A consulta first-in é exclusiva do pré-flop.' });
     const contextError = validateStudyContext({ stackBB, aggressorPosition, facingSizeBB, potBB, callBB }, position, actionToHero, board.length);
     if (contextError) return res.status(400).json({ error: contextError });
     const anteError = validateTournamentAnte(anteTotalBB, gameMode);
@@ -233,6 +238,7 @@ app.post('/api/poker/calculate', async (req: Request, res: Response) => {
     const decision = calculatePreflopDecision({
       heroHand, position, stackDepth, stackBB: effectiveBB, actionToHero, gameMode,
       aggressorPosition, facingSizeBB, anteTotalBB: anteTotalBB ?? 0,
+      tableSize: actualTableSize, referenceEqualStacks,
     });
     return res.json(decision);
 

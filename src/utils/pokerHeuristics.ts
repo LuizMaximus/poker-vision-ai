@@ -190,7 +190,10 @@ export function isPushFoldHand(
  */
 const POSITION_OPEN_THRESHOLDS: Record<Position, number> = {
   UTG: 15,
+  UTG1: 15,
+  UTG2: 15,
   MP: 20,
+  HJ: 20,
   CO: 30,
   BTN: 48,
   SB: 42,

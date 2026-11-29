@@ -2,7 +2,7 @@ import type { ActionToHero, TablePosition } from './pokerTypes';
 
 export const STACK_MIN_BB = 1;
 export const STACK_MAX_BB = 300;
-const positions = ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'] as const;
+const positions = ['UTG', 'UTG1', 'UTG2', 'MP', 'HJ', 'CO', 'BTN', 'SB', 'BB'] as const;
 
 export function stackBandFromBB(stackBB: number): 'low' | 'medium' | 'deep' {
   return stackBB <= 20 ? 'low' : stackBB < 50 ? 'medium' : 'deep';

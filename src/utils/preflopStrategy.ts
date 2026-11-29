@@ -1,6 +1,8 @@
 import type { PokerDecision, TablePosition, ActionToHero } from './pokerTypes';
 import type { GameMode, StackDepth } from './pokerEngine';
 import { initialPotBB, pureStealRequiredFoldsPercent, validateTournamentAnte } from './tournamentContext';
+import { defaultTableSize, heuristicPosition, validateTableContext, type TableSize } from './tableContext';
+import { lookupLicensedFirstIn, LICENSED_RANGE_CREDIT, LICENSED_RANGE_URL, LICENSED_RANGE_LICENSE } from './licensedPushFoldRanges';
 
 /**
  * Conservative chip-EV teaching heuristics; NOT a GTO/Nash solver.
@@ -20,6 +22,8 @@ export interface PreflopDecisionInput {
   aggressorPosition?: TablePosition | null;
   facingSizeBB?: number | null;
   anteTotalBB?: number;
+  tableSize?: TableSize;
+  referenceEqualStacks?: boolean;
 }
 
 const RANKS = '23456789TJQKA';
@@ -101,11 +105,34 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
   const anteTotalBB = input.anteTotalBB ?? 0;
   const anteError = validateTournamentAnte(anteTotalBB, gameMode);
   if (anteError) return { action: 'ERRO', sizing: '-', rationale: anteError };
+  const tableSize = input.tableSize ?? defaultTableSize(gameMode);
+  const tableError = validateTableContext(gameMode, tableSize, pos, input.aggressorPosition);
+  if (tableError) return { action:'ERRO', sizing:'-', rationale:tableError };
+  if (input.referenceEqualStacks) {
+    const licensed = gameMode === 'MTT' && tableSize === 6 && facing === 'unopened' &&
+      anteTotalBB === 0 && Number.isInteger(stack) && stack >= 5 && stack <= 8
+        ? lookupLicensedFirstIn(input.heroHand,pos,stack) : null;
+    if (!licensed) return { action:'AGUARDANDO', sizing:'-', rationale:
+      'A consulta licenciada exige MTT 6-max, 5–8 BB inteiros antes dos blinds, mesa em fold, ante zero e posição UTG/CO/BTN/SB. Desative a opção para usar a heurística.' };
+    const cite = LICENSED_RANGE_CREDIT + '. Fonte: ' + LICENSED_RANGE_URL +
+      ' · licença ' + LICENSED_RANGE_LICENSE + '. Recorte de estudo: 6 jogadores com stacks iniciais iguais antes dos blinds, chipEV, ante=0, apenas push/fold. Não incorpora ICM nem assegura EV ótimo.';
+    if (licensed.category === 'mixed') return {
+      action:'ESTUDO', sizing:'Estratégia mista (5%–95%)',
+      rationale:licensed.handClass + ': a referência alterna shove e fold; não há recomendação única. ' + cite,
+    };
+    return {
+      action:licensed.category==='pure-shove' ? 'ALL-IN' : 'FOLD',
+      sizing:licensed.category==='pure-shove' ? 'Shove ('+stack+' BB)' : '0 BB',
+      rationale:licensed.handClass + ': ' +
+        (licensed.category==='pure-shove' ? 'shove ≥95%' : 'fold ≥95%') +
+        ' na referência licenciada (não é validação independente). ' + cite,
+    };
+  }
   const short = stack <= 20;
   const pushFold = stack <= 12;
   const deep = stack >= 50;
   const raiseBB = input.facingSizeBB ?? null;
-  const tightAggressor = input.aggressorPosition === 'UTG' || input.aggressorPosition === 'MP';
+  const tightAggressor = input.aggressorPosition === 'UTG' || input.aggressorPosition === 'UTG1' || input.aggressorPosition === 'UTG2' || input.aggressorPosition === 'MP';
   const expensiveToDefend = raiseBB !== null && raiseBB >= stack * 0.30;
   const numericRaise = (factor: number, label: string): string =>
     raiseBB === null ? label : Math.min(stack, Math.round(raiseBB * factor * 10) / 10).toLocaleString('pt-BR') + ' BB (total)';
@@ -120,7 +147,9 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
   const value = VALUE.has(hand.key);
   const defend = DEFEND.has(hand.key);
   const prefix = hand.key + ':';
+  const rangePosition = heuristicPosition(pos);
   const respond: typeof result = (action,sizing,reason,depth) => {
+    if (tableSize === 9) reason += ' Mesa 9-max: UTG+1/UTG+2 usam proxy UTG; HJ usa proxy MP; range não calibrado com solver 9-max.';
     if (gameMode === 'CASH') return result(action,sizing,reason,depth);
     const startPot = initialPotBB(anteTotalBB);
     let note = ' Pote pré-flop antes de ações voluntárias: ' +
@@ -188,7 +217,7 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
     if (pos === 'BB' && !premium && !value && !(defend && hand.high >= 13)) {
       return respond('CHECK', 'Check', prefix + ' no big blind, pode ver o flop sem investir fichas adicionais quando só houve limp.', stack);
     }
-    if (premium || value || (late && canOpen(hand, pos))) {
+    if (premium || value || (late && canOpen(hand, rangePosition))) {
       if (stack <= 8) return respond('ALL-IN', 'All-in (' + stack + ' BB)',
         prefix + ' stack curto: não sugerir isolamento convencional acima da pilha disponível.', stack);
       const base = gameMode === 'CASH' ? 4 : 3;
@@ -204,7 +233,7 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
 
   if (pos === 'BB') return respond('CHECK', 'Check', 'Big blind sem aposta adicional a enfrentar: cheque sua opção.', stack);
   const sbShoveCandidate = tournament && pos === 'SB' && stack <= 12 && canShoveSmallBlindShort(hand, stack);
-  if (!sbShoveCandidate && !canOpen(hand, pos))
+  if (!sbShoveCandidate && !canOpen(hand, rangePosition))
     return respond('FOLD', '0 BB', prefix + ' fora do range de abertura simplificado para ' + pos + '.', stack);
 
   if (sbShoveCandidate) {
