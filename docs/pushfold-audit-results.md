@@ -57,3 +57,21 @@ Exemplos dos erros de **FOLD da heurística** contra **ALL-IN com frequência de
 ## Reproduzir
 
 Ver [procedimento e premissas](./pushfold-audit.md) e os artefatos JSON/summary da execução na CI (retenção: 30 dias). O código de auditoria não altera as recomendações em produção.
+
+## Etapa 6 — Comparação in-sample após adicionar lookup opt-in
+
+Na CI do PR #6, o novo relatório possui duas saídas distintas: `baseline` (heurística original) e `optInSameSource` (consulta derivada do mesmo dataset RangeMyHand em 5/8BB). Não houve substituição automática dos ranges do motor padrão.
+
+| Medida | Baseline | Opt-in derivado da mesma fonte |
+| --- | ---: | ---: |
+| Classes do benchmark | 2.704 | 2.704 |
+| Casos comparáveis (puros, ações shove/fold) | 2.357 | 2.357 |
+| Concordâncias de ação | 2.202 (93,42%) | 2.314 (98,18%) |
+| Divergências | 155 | 43 |
+| Concordância ponderada por combinações | 93,40% | 98,23% |
+| Recall ponderado dos shoves puros | 78,93% | 94,40% |
+| Spots comparáveis de 5/8 BB | 1.120/1.232 (90,91%) | 1.232/1.232 (100%) |
+
+**Interpretação:** a melhora de 5/8BB para 100% é **tautológica e in-sample**, pois o lookup foi construído a partir das classificações da mesma fonte. Não constitui verificação independente, diferença de EV ou promessa de lucro. A fonte tem modelo de shove/fold chipEV com stacks iguais antes dos blinds. Não extrapolar para ICM, antes, 9-max ou Spin. A consulta é opcional, exige confirmação das premissas e mantém estratégias mistas como ESTUDO, sem forçar ação.
+
+No relatório, casos mistos exibidos como `ESTUDO` pelo lookup entram em `outOfTree`; o total de casos puros comparáveis permanece idêntico em ambos os cálculos. As 43 divergências remanescentes dizem respeito a spots com 10/12BB, onde o lookup de 5–8BB não foi aplicado.
