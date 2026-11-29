@@ -10,6 +10,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { calculateDecision, normalizeCard } from './src/utils/pokerHeuristics';
 import { calculatePreflopDecision } from './src/utils/preflopStrategy';
+import { calculateRequiredEquity, validateStudyContext } from './src/utils/studyContext';
 import { resolveAccess, trialEmailKey } from './accountAccess';
 import type { Stage } from './src/utils/pokerTypes';
 
@@ -175,7 +176,7 @@ function parseCardList(value: unknown): string[] | null {
 // --- DECISÕES HEURÍSTICAS DOCUMENTADAS (NÃO SOLVER GTO) ---
 app.post('/api/poker/calculate', async (req: Request, res: Response) => {
   try {
-    const { position, stackDepth, actionToHero, gameMode } = req.body;
+    const { position, stackDepth, actionToHero, gameMode, stackBB, aggressorPosition, facingSizeBB, potBB, callBB } = req.body;
     const heroHand = parseCardList(req.body.heroHand);
     const board = parseCardList(req.body.board ?? []);
     if (!heroHand || heroHand.length !== 2 || !board || ![0, 3, 4, 5].includes(board.length) ||
@@ -187,6 +188,9 @@ app.post('/api/poker/calculate', async (req: Request, res: Response) => {
         (gameMode === 'SPIN' && !['BTN', 'SB', 'BB'].includes(position))) {
       return res.status(400).json({ error: 'Confira as cartas e as opções da mão.' });
     }
+    const contextError = validateStudyContext({ stackBB, aggressorPosition, facingSizeBB, potBB, callBB }, position, actionToHero, board.length);
+    if (contextError) return res.status(400).json({ error: contextError });
+    const effectiveBB = typeof stackBB === 'number' ? stackBB : stackDepth === 'low' ? 12 : stackDepth === 'deep' ? 100 : 40;
     if (board.length) {
       const user = await authenticatedUser(req);
       if (!user) return res.sendStatus(401);
@@ -196,10 +200,22 @@ app.post('/api/poker/calculate', async (req: Request, res: Response) => {
       const stage: Stage = board.length === 3 ? 'flop' : board.length === 4 ? 'turn' : 'river';
       const result = calculateDecision({
         heroCardsRaw: heroHand, boardCardsRaw: board, stage, position,
-        effectiveStackBB: stackDepth === 'low' ? 12 : stackDepth === 'deep' ? 100 : 40,
+        effectiveStackBB: effectiveBB,
         // A opção de ação é PRÉ-FLOP: não é informação de aposta pós-flop.
         activeVillains: null, actionToHero: 'unopened',
       });
+      if (typeof callBB === 'number' && callBB > 0) {
+        const required = calculateRequiredEquity(potBB, callBB);
+        if (required === null) return res.status(400).json({ error: 'Verifique o valor a pagar e o pote atual.' });
+        return res.json({
+          action: 'ESTUDO',
+          sizing: required.toLocaleString('pt-BR') + '% de equidade mínima',
+          rationale: 'Pote atual: ' + potBB + ' BB (incluindo a aposta rival); pagar: ' + callBB +
+            ' BB. A equidade mínima matemática para um call é ' + required.toLocaleString('pt-BR') +
+            '%, sem considerar rake, ICM ou ações futuras. Mão observada: ' + result.handCategory +
+            '. Não há estimativa confiável de equidade contra o range rival; portanto o sistema não recomenda CALL ou FOLD automaticamente.',
+        });
+      }
       const rawAction = result.primaryAction;
       // Sem tamanho de aposta e pote, não apresentar CALL ou pot odds inventadas.
       const action = rawAction === 'RAISE' ? 'BET' : rawAction === 'CALL' ? 'CHECK' : rawAction.replace('_', '-');
@@ -212,7 +228,8 @@ app.post('/api/poker/calculate', async (req: Request, res: Response) => {
     }
 
     const decision = calculatePreflopDecision({
-      heroHand, position, stackDepth, actionToHero, gameMode,
+      heroHand, position, stackDepth, stackBB: effectiveBB, actionToHero, gameMode,
+      aggressorPosition, facingSizeBB,
     });
     return res.json(decision);
 

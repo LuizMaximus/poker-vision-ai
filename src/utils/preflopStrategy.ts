@@ -3,8 +3,9 @@ import type { GameMode, StackDepth } from './pokerEngine';
 
 /**
  * Conservative chip-EV teaching heuristics; NOT a GTO/Nash solver.
- * Current UI has stack bands only: representative depths 12/40/100 BB.
- * Does not model opponent's opener position, bet size, antes, ICM, rake, or range.
+ * Uses exact effective BB when supplied; otherwise representative 12/40/100 BB.
+ * Opponent position and total raise size affect defensive filters and sizing.
+ * Still does not model antes, ICM, rake, payouts, or full opponent ranges.
  */
 export interface PreflopDecisionInput {
   heroHand: string[];
@@ -12,6 +13,9 @@ export interface PreflopDecisionInput {
   stackDepth: StackDepth;
   actionToHero: ActionToHero;
   gameMode: GameMode;
+  stackBB?: number;
+  aggressorPosition?: TablePosition | null;
+  facingSizeBB?: number | null;
 }
 
 const RANKS = '23456789TJQKA';
@@ -62,16 +66,27 @@ function canOpen(hand: Hand, pos: TablePosition): boolean {
 }
 
 function result(action: PokerDecision['action'], sizing: string, reason: string, stack: number): PokerDecision {
-  return { action, sizing, rationale: reason + ' Referência heurística para ~' + stack + ' BB; sem cálculo GTO/ICM ou tamanho exato da aposta adversária.' };
+  return { action, sizing, rationale: reason + ' Referência heurística para stack efetivo de ' + stack + ' BB; sem cálculo GTO/ICM ou equidade contra o range rival.' };
 }
 
 export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDecision {
   const { position: pos, stackDepth, actionToHero: facing, gameMode } = input;
   const hand = getHand(input.heroHand);
   if (!hand) return { action: 'ERRO', sizing: '-', rationale: 'Selecione duas cartas válidas e distintas.' };
-  const stack = stackDepth === 'low' ? 12 : stackDepth === 'medium' ? 40 : 100;
-  const short = stackDepth === 'low';
-  const deep = stackDepth === 'deep';
+  const stack = input.stackBB ?? (stackDepth === 'low' ? 12 : stackDepth === 'medium' ? 40 : 100);
+  if (!Number.isFinite(stack) || stack < 1 || stack > 300) {
+    return { action: 'ERRO', sizing: '-', rationale: 'Stack efetivo inválido (1 a 300 BB).' };
+  }
+  const short = stack <= 20;
+  const pushFold = stack <= 12;
+  const deep = stack >= 50;
+  const raiseBB = input.facingSizeBB ?? null;
+  const tightAggressor = input.aggressorPosition === 'UTG' || input.aggressorPosition === 'MP';
+  const expensiveToDefend = raiseBB !== null && raiseBB >= stack * 0.30;
+  const numericRaise = (factor: number, label: string): string =>
+    raiseBB === null ? label : Math.min(stack, Math.round(raiseBB * factor * 10) / 10).toLocaleString('pt-BR') + ' BB (total)';
+  const allInPrice = raiseBB !== null && raiseBB >= stack;
+  const aggressorNote = input.aggressorPosition ? ' Agressor em ' + input.aggressorPosition + '.' : ' Posição do agressor não informada.';
   const tournament = gameMode !== 'CASH';
   const late = pos === 'BTN' || pos === 'CO' || pos === 'SB';
   const premium = PREMIUM.has(hand.key);
@@ -81,13 +96,16 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
 
   if (facing === '3bet') {
     if (premium) {
-      const jam = short || (stackDepth === 'medium' && (hand.key === 'AA' || hand.key === 'KK'));
-      return result(jam ? 'ALL-IN' : 'RAISE', jam ? 'All-in (~' + stack + ' BB)' : '4-bet ~2,2× a 2,5× a 3-bet',
-        prefix + ' mão de topo para continuar por valor contra uma 3-bet.', stack);
+      if (allInPrice) return result('CALL', 'Call all-in (até ' + stack + ' BB)', prefix + ' contra all-in não há novo raise possível.' + aggressorNote, stack);
+      const jam = short || (stack <= 40 && ['AA', 'KK'].includes(hand.key)) ||
+        (raiseBB !== null && raiseBB * 2.3 >= stack);
+      return result(jam ? 'ALL-IN' : 'RAISE', jam ? 'All-in (' + stack + ' BB)' :
+        numericRaise(2.3, '4-bet ~2,2× a 2,5× a 3-bet'),
+        prefix + ' mão premium para continuar por valor contra uma 3-bet.' + aggressorNote, stack);
     }
-    if (short && hand.key === 'JJ')
-      return result('ALL-IN', 'All-in (~' + stack + ' BB)', prefix + ' stack curto e mão forte; re-shove aproximado.', stack);
-    if ((value && (deep || !short)) || (deep && defend && (pos === 'BTN' || pos === 'BB'))) {
+    if (short && hand.key === 'JJ' && !allInPrice)
+      return result('ALL-IN', 'All-in (' + stack + ' BB)', prefix + ' stack curto e mão forte; re-shove aproximado.', stack);
+    if (!expensiveToDefend && !tightAggressor && ((value && !short) || (deep && defend && (pos === 'BTN' || pos === 'BB')))) {
       return result('CALL', 'Call (valor da 3-bet não informado)',
         prefix + ' defesa seletiva possível; verificar posição do agressor e preço antes de pagar.', stack);
     }
@@ -96,20 +114,24 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
 
   if (facing === 'raise') {
     if (premium || hand.key === 'JJ') {
-      const jam = short;
-      return result(jam ? 'ALL-IN' : 'RAISE', jam ? 'All-in (~' + stack + ' BB)' :
-        (pos === 'SB' || pos === 'BB' ? '3-bet ~3,5× a 4× o raise' : '3-bet ~3× o raise'),
-        prefix + ' continue por valor contra um raise; a posição de quem abriu pode alterar a estratégia.', stack);
+      if (allInPrice) return result('CALL', 'Call all-in (até ' + stack + ' BB)',
+        prefix + ' o agressor já está all-in; apenas pagar ou desistir é possível.' + aggressorNote, stack);
+      const factor = pos === 'SB' || pos === 'BB' ? 3.5 : 3;
+      const jam = short || (raiseBB !== null && raiseBB * factor >= stack);
+      return result(jam ? 'ALL-IN' : 'RAISE', jam ? 'All-in (' + stack + ' BB)' :
+        numericRaise(factor, pos === 'SB' || pos === 'BB' ? '3-bet ~3,5× a 4× o raise' : '3-bet ~3× o raise'),
+        prefix + ' continuar por valor contra um raise.' + aggressorNote, stack);
     }
     if (short) {
-      if (late && ['TT', 'AQs', 'AQo'].includes(hand.key)) {
+      if (!tightAggressor && !expensiveToDefend && late && ['TT', 'AQs', 'AQo'].includes(hand.key)) {
         return result('ALL-IN', 'All-in (~' + stack + ' BB)',
           prefix + ' re-shove possível em posição tardia com stack curto; depende do range do agressor.', stack);
       }
       return result('FOLD', '0 BB', prefix + ' não comprometa stack curto com defesa marginal contra um raise sem dados do agressor.', stack);
     }
-    if (value || (deep && (defend || (hand.pair && hand.high >= 5))) ||
-      ((pos === 'BTN' || pos === 'BB') && (defend || (hand.suited && hand.high >= 9 && hand.high - hand.low <= 1)))) {
+    if (!expensiveToDefend && (!tightAggressor || ['TT', 'AQs', 'AQo'].includes(hand.key)) &&
+      (value || (deep && (defend || (hand.pair && hand.high >= 5))) ||
+      ((pos === 'BTN' || pos === 'BB') && (defend || (hand.suited && hand.high >= 9 && hand.high - hand.low <= 1))))) {
       return result('CALL', 'Call (valor do raise não informado)',
         prefix + ' defesa situacional, sujeita a pot odds, posição do agressor e rake/ICM.', stack);
     }
@@ -135,7 +157,7 @@ export function calculatePreflopDecision(input: PreflopDecisionInput): PokerDeci
   if (pos === 'BB') return result('CHECK', 'Check', 'Big blind sem aposta adicional a enfrentar: cheque sua opção.', stack);
   if (!canOpen(hand, pos)) return result('FOLD', '0 BB', prefix + ' fora do range de abertura simplificado para ' + pos + '.', stack);
 
-  if (short && tournament) {
+  if (pushFold && tournament) {
     if (premium && ['AA', 'KK'].includes(hand.key)) {
       return result('RAISE', 'Open ~2 BB', prefix + ' mão premium; abertura pequena pode induzir ação, sem obrigar shove.', stack);
     }

@@ -8,7 +8,12 @@ export interface FastDecisionInput {
   board?: string[];
   position: TablePosition;
   stackDepth: StackDepth;
+  stackBB: number; // Stack efetivo exato (menor stack envolvido)
   actionToHero: 'unopened' | 'limp' | 'raise' | '3bet';
+  aggressorPosition?: TablePosition | null;
+  facingSizeBB?: number | null; // Aposta total do agressor pré-flop, em BB
+  potBB?: number | null; // Pote atual, incluindo aposta rival, antes do call
+  callBB?: number | null; // Quantia para pagar no pós-flop
   gameMode: GameMode;
 }
 
@@ -32,9 +37,12 @@ export async function fetchFastDecision(input: FastDecisionInput, user?: { getId
     });
 
     if (!response.ok) {
-      if (response.status === 403) {
+      if (response.status === 400 || response.status === 403) {
         const { error } = await response.json();
-        return { action: 'AGUARDANDO', sizing: '-', rationale: error };
+        return { action: 'AGUARDANDO', sizing: '-', rationale: String(error || 'Verifique os dados da mão.') };
+      }
+      if (response.status === 401) {
+        return { action: 'AGUARDANDO', sizing: '-', rationale: 'Entre na sua conta para analisar esta situação.' };
       }
       throw new Error('Falha de permissão ou servidor.');
     }
@@ -44,7 +52,7 @@ export async function fetchFastDecision(input: FastDecisionInput, user?: { getId
     return {
       action: 'ERRO',
       sizing: '-',
-      rationale: 'Falha na conexão segura com o motor GTO.',
+      rationale: 'Falha na conexão com o motor estratégico.',
     };
   }
 }

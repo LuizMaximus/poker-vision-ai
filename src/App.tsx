@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { TablePosition, PokerDecision } from './utils/pokerTypes';
 import { fetchFastDecision, StackDepth, GameMode } from './utils/pokerEngine';
+import { stackBandFromBB } from './utils/studyContext';
 import { CardPickerModal } from './components/CardPickerModal';
 import { DecisionDisplay } from './components/DecisionDisplay';
 import { Zap, RotateCcw, Swords, Coins, Trophy, Lock, Crown, LogOut, Mail, KeyRound, Loader2, AlertCircle, Clock, ShieldCheck, Sparkles, CheckCircle2, MessageSquare, Menu, X, FileText, ChevronDown, ArrowRight, Send, Instagram, Youtube } from 'lucide-react';
@@ -39,6 +40,11 @@ export const App: React.FC = () => {
   const [boardCards, setBoardCards] = useState<string[]>([]);
   const [position, setPosition] = useState<TablePosition>('BTN');
   const [stackDepth, setStackDepth] = useState<StackDepth>('medium');
+  const [stackBB, setStackBB] = useState<number>(40);
+  const [aggressorPosition, setAggressorPosition] = useState<TablePosition | null>(null);
+  const [facingSizeBB, setFacingSizeBB] = useState<number | null>(null);
+  const [potBB, setPotBB] = useState<number | null>(null);
+  const [callBB, setCallBB] = useState<number | null>(null);
   const [actionToHero, setActionToHero] = useState<'unopened' | 'limp' | 'raise' | '3bet'>('unopened');
   const [pickerTarget, setPickerTarget] = useState<'hero' | 'board' | null>(null);
   const [decision, setDecision] = useState<PokerDecision | null>(null);
@@ -201,18 +207,33 @@ export const App: React.FC = () => {
     if (user ? !emailVerified : !showFreeApp || showLoginScreen) return;
     let isMounted = true;
     const getDecision = async () => {
+      if (!Number.isFinite(stackBB) || stackBB < 1 || stackBB > 300 ||
+          (facingSizeBB !== null && (!Number.isFinite(facingSizeBB) || facingSizeBB < 2 || facingSizeBB > 300)) ||
+          (potBB !== null && (!Number.isFinite(potBB) || potBB <= 0)) ||
+          (callBB !== null && (!Number.isFinite(callBB) || callBB < 0 || callBB > 300)) ||
+          (boardCards.length > 0 && callBB !== null && callBB > 0 && potBB === null)) {
+        setIsCalculating(false);
+        setDecision({ action: 'AGUARDANDO', sizing: '-', rationale: 'Confira os valores informados: stack entre 1 e 300 BB; raise a partir de 2 BB; para pagar uma aposta pós-flop, informe também o pote atual.' });
+        return;
+      }
       if (heroHand.length < 2 || boardCards.length === 1 || boardCards.length === 2) {
         setIsCalculating(false);
         setDecision({ action: 'AGUARDANDO', sizing: '-', rationale: heroHand.length < 2 ? 'Selecione as suas 2 cartas para começar.' : 'Selecione ao menos 3 cartas da mesa para analisar o pós-flop.' });
         return;
       }
       setIsCalculating(true);
-      const result = await fetchFastDecision({ heroHand, board: boardCards, position, stackDepth, actionToHero, gameMode }, boardCards.length ? user ?? undefined : undefined);
+      const result = await fetchFastDecision({
+        heroHand, board: boardCards, position, stackDepth, stackBB, actionToHero, gameMode,
+        aggressorPosition: boardCards.length ? null : aggressorPosition,
+        facingSizeBB: boardCards.length ? null : facingSizeBB,
+        potBB: boardCards.length ? potBB : null,
+        callBB: boardCards.length ? callBB : null,
+      }, boardCards.length ? user ?? undefined : undefined);
       if (isMounted) { setDecision(result); setIsCalculating(false); }
     };
     getDecision();
     return () => { isMounted = false; };
-  }, [heroHand, boardCards, position, stackDepth, actionToHero, gameMode, user, emailVerified, showFreeApp, showLoginScreen]);
+  }, [heroHand, boardCards, position, stackDepth, stackBB, aggressorPosition, facingSizeBB, potBB, callBB, actionToHero, gameMode, user, emailVerified, showFreeApp, showLoginScreen]);
 
   const openPro = () => {
     if (user) {
@@ -224,10 +245,30 @@ export const App: React.FC = () => {
     setShowLoginScreen(true);
   };
 
-  const resetTable = () => { setHeroHand([]); setBoardCards([]); setActionToHero('unopened'); };
-  const handlePositionChange = (pos: TablePosition) => { setPosition(pos); if (pos === 'BB' && actionToHero === 'unopened') setActionToHero('limp'); };
-  const handleActionChange = (act: 'unopened' | 'limp' | 'raise' | '3bet') => { setActionToHero(act); if (act === 'unopened' && position === 'BB') setPosition('SB'); };
-  const handleModeChange = (mode: GameMode) => { setGameMode(mode); setHeroHand([]); setBoardCards([]); if (mode === 'SPIN') { setPosition('BTN'); setStackDepth('low'); } else if (mode === 'CASH') { setPosition('BTN'); setStackDepth('deep'); } else { setPosition('BTN'); setStackDepth('medium'); } };
+  const handleStackChange = (bb: number) => {
+    setStackBB(bb);
+    if (Number.isFinite(bb) && bb >= 1 && bb <= 300) setStackDepth(stackBandFromBB(bb));
+  };
+  const resetTable = () => {
+    setHeroHand([]); setBoardCards([]); setActionToHero('unopened');
+    setAggressorPosition(null); setFacingSizeBB(null); setPotBB(null); setCallBB(null);
+  };
+  const handlePositionChange = (pos: TablePosition) => {
+    setPosition(pos);
+    if (pos === aggressorPosition) setAggressorPosition(null);
+    if (pos === 'BB' && actionToHero === 'unopened') setActionToHero('limp');
+  };
+  const handleActionChange = (act: 'unopened' | 'limp' | 'raise' | '3bet') => {
+    setActionToHero(act);
+    setAggressorPosition(null); setFacingSizeBB(null);
+    if (act === 'unopened' && position === 'BB') setPosition('SB');
+  };
+  const handleModeChange = (mode: GameMode) => {
+    setGameMode(mode); setHeroHand([]); setBoardCards([]); setAggressorPosition(null);
+    setFacingSizeBB(null); setPotBB(null); setCallBB(null);
+    setPosition('BTN');
+    handleStackChange(mode === 'SPIN' ? 12 : mode === 'CASH' ? 100 : 40);
+  };
   const activePositions: TablePosition[] = gameMode === 'SPIN' ? ['BTN', 'SB', 'BB'] : ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'];
 
   if (user && !emailVerified) {
@@ -698,7 +739,7 @@ export const App: React.FC = () => {
               <Crown className="w-12 h-12 text-amber-400 mx-auto mb-3 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)] relative z-10" />
               <h2 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-300 mb-2 relative z-10">Desbloqueie o Motor PRO</h2>
               <p className="text-slate-400 text-xs mb-5 leading-relaxed relative z-10">
-                Escolha o seu plano ideal e domine o Pós-Flop com análises matemáticas avançadas.
+                Estude o Pós-Flop com avaliação de combinações, contexto de stack e cálculo de pot odds. As ações continuam heurísticas.
               </p>
 
               <div className="grid grid-cols-3 gap-2 mb-5 relative z-10">
@@ -775,7 +816,7 @@ export const App: React.FC = () => {
     );
   }
 
-  // --- SE O UTILIZADOR JÁ ESTIVER LOGADO: EXIBE A APLICAÇÃO DE POKER GTO ---
+  // --- APLICAÇÃO DE ESTUDO DE TEXAS HOLD'EM (MOTOR HEURÍSTICO) ---
   return (
     <div className="min-h-screen bg-[#020806] text-slate-100 flex flex-col font-sans select-none pb-12 relative">
       <header className="px-4 pt-3 pb-2 bg-[#0c2419]/95 backdrop-blur-md border-b border-emerald-800/60 shadow-lg sticky top-0 z-20">
@@ -853,12 +894,46 @@ export const App: React.FC = () => {
           )}
         </div>
 
+        {boardCards.length >= 3 && isProUser && (
+          <div className="bg-[#0c2419] border border-emerald-800/50 rounded-2xl p-3 shadow-lg flex flex-col gap-2">
+            <span className="text-[11px] font-bold text-amber-400/80 uppercase">Pote e preço do call (pós-flop)</span>
+            <div className="grid grid-cols-2 gap-3">
+              <label htmlFor="pote-bb" className="flex flex-col gap-1 text-xs text-emerald-200">
+                Pote atual (BB)
+                <input id="pote-bb" type="number" min="0.01" step="0.5" inputMode="decimal"
+                  value={potBB ?? ''} placeholder="Ex.: 9"
+                  onChange={(e) => setPotBB(e.target.value === '' ? null : Number(e.target.value))}
+                  className="rounded-lg bg-[#05140e] border border-emerald-700 px-2 py-2 text-white"
+                />
+              </label>
+              <label htmlFor="call-bb" className="flex flex-col gap-1 text-xs text-emerald-200">
+                Valor a pagar (BB)
+                <input id="call-bb" type="number" min="0" max="300" step="0.5" inputMode="decimal"
+                  value={callBB ?? ''} placeholder="Ex.: 3"
+                  onChange={(e) => setCallBB(e.target.value === '' ? null : Number(e.target.value))}
+                  className="rounded-lg bg-[#05140e] border border-emerald-700 px-2 py-2 text-white"
+                />
+              </label>
+            </div>
+            <span className="text-[10px] text-emerald-200/60">Pote atual inclui a aposta rival, antes do seu call. O cálculo mostra a equidade exigida, sem recomendar pagar automaticamente.</span>
+          </div>
+        )}
+
         <div className="bg-[#07180f] text-emerald-200/70 border border-emerald-900/40 rounded-xl px-3 py-2 text-[10px] leading-relaxed">
-          Referência de estudo: decisões pré-flop usam stacks representativos. No pós-flop, faltam pote e aposta adversária para calcular pot odds ou calls.
+          Ferramenta de estudo heurístico: o stack é informado em BB. As pot odds calculam apenas a equidade mínima para pagar, não a equidade da mão contra o range adversário.
         </div>
 
         <div className="bg-[#0c2419] border border-emerald-800/50 rounded-2xl p-3 shadow-lg">
-          <span className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest block mb-2">3. Stack Efetivo</span>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest">3. Stack Efetivo</span>
+            <label className="flex items-center gap-2 text-xs text-emerald-200" htmlFor="stack-exato">
+              <input id="stack-exato" type="number" min="1" max="300" step="1" inputMode="numeric"
+                value={Number.isFinite(stackBB) ? stackBB : ''}
+                onChange={(e) => handleStackChange(e.target.value === '' ? 0 : Number(e.target.value))}
+                className="w-16 rounded-lg bg-[#05140e] border border-emerald-700 px-2 py-1.5 text-right text-white font-bold"
+              /> BB
+            </label>
+          </div>
           <div className="grid grid-cols-3 gap-2">
             {[
               { id: 'low', label: 'LOW', range: '1–20 BB' },
@@ -868,7 +943,7 @@ export const App: React.FC = () => {
               <button
                 key={s.id}
                 type="button"
-                onClick={() => setStackDepth(s.id as StackDepth)}
+                onClick={() => handleStackChange(s.id === 'low' ? 12 : s.id === 'medium' ? 40 : 100)}
                 aria-label={`${s.label}: ${s.range}`}
                 className={`min-h-[54px] px-1 py-2 rounded-xl flex flex-col items-center justify-center gap-1 text-center font-bold transition-all active:scale-95 ${stackDepth === s.id ? 'bg-amber-400 text-slate-950 shadow-[0_2px_10px_rgba(251,191,36,0.3)] border-amber-300' : 'bg-[#05140e] border border-emerald-800/60 text-emerald-400 hover:border-emerald-600'}`}
               >
@@ -878,7 +953,7 @@ export const App: React.FC = () => {
             ))}
           </div>
           <p className="mt-2 text-[10px] text-emerald-200/60 leading-relaxed">
-            Faixas aproximadas para torneios. Em Cash e Spin & Go, a profundidade relativa pode variar.
+            Digite o stack efetivo (menor stack envolvido) ou selecione uma faixa. Presets: 12 / 40 / 100 BB.
           </p>
         </div>
 
@@ -899,6 +974,27 @@ export const App: React.FC = () => {
           </div>
         </div>
 
+        {(actionToHero === 'raise' || actionToHero === '3bet') && boardCards.length === 0 && (
+          <div className="bg-[#0c2419] border border-emerald-800/50 rounded-2xl p-3 shadow-lg flex flex-col gap-2">
+            <span className="text-[11px] font-bold text-amber-400/80 uppercase">6. Contexto do Agressor (opcional)</span>
+            <div className="grid grid-cols-6 gap-1">
+              {activePositions.filter(p => p !== position).map(p => (
+                <button key={p} type="button" onClick={() => setAggressorPosition(aggressorPosition === p ? null : p)}
+                  className={`rounded-lg px-0.5 py-2 text-[11px] font-bold ${aggressorPosition === p ? 'bg-amber-400 text-slate-950' : 'bg-[#05140e] border border-emerald-800/70 text-emerald-300'}`}>{p}</button>
+              ))}
+            </div>
+            <label htmlFor="valor-raise" className="flex items-center justify-between gap-2 text-xs text-emerald-200">
+              Total do {actionToHero === '3bet' ? '3-bet' : 'raise'} (BB)
+              <input id="valor-raise" type="number" min="2" max="300" step="0.5" inputMode="decimal"
+                placeholder="Ex.: 2.5" value={facingSizeBB ?? ''}
+                onChange={(e) => setFacingSizeBB(e.target.value === '' ? null : Number(e.target.value))}
+                className="w-24 rounded-lg bg-[#05140e] border border-emerald-700 px-2 py-2 text-right text-white"
+              />
+            </label>
+            <span className="text-[10px] text-emerald-200/60">Informe o total apostado pelo adversário, não apenas o incremento. Sem valores, a análise permanece aproximada.</span>
+          </div>
+        )}
+
         <div className={`mt-2 mb-8 transition-opacity duration-300 ${isCalculating ? 'opacity-40 scale-[0.98]' : 'opacity-100 scale-100'}`}>
           <DecisionDisplay decision={decision} />
         </div>
@@ -911,7 +1007,7 @@ export const App: React.FC = () => {
             <Crown className="w-12 h-12 text-amber-400 mx-auto mb-3 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)] relative z-10" />
             <h2 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-300 mb-2 relative z-10">Desbloqueie o Motor PRO</h2>
             <p className="text-slate-400 text-xs mb-5 leading-relaxed relative z-10">
-              Escolha o seu plano ideal e domine o Pós-Flop com análises matemáticas avançadas.
+              Estude o Pós-Flop com avaliação de combinações, contexto de stack e cálculo de pot odds. As ações continuam heurísticas.
             </p>
 
             <div className="grid grid-cols-3 gap-2 mb-5 relative z-10">
