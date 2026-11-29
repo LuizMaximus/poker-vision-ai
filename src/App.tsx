@@ -9,7 +9,8 @@ import { CardPickerModal } from './components/CardPickerModal';
 import { DecisionDisplay } from './components/DecisionDisplay';
 import { Zap, RotateCcw, Swords, Coins, Trophy, Lock, Crown, LogOut, Mail, KeyRound, Loader2, AlertCircle, Clock, ShieldCheck, Sparkles, CheckCircle2, MessageSquare, Menu, X, FileText, ChevronDown, ArrowRight, Send, Instagram, Youtube } from 'lucide-react';
 import { auth, googleProvider } from './firebase';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, reload, signInWithPopup, onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, reload, signInWithPopup, onAuthStateChanged, signOut, getAdditionalUserInfo, User } from 'firebase/auth';
+import { trackFunnelEvent, trackFunnelEventOnce, openAnalyticsConsentSettings } from './utils/funnelAnalytics';
 
 export const App: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
@@ -87,6 +88,20 @@ export const App: React.FC = () => {
   }), []);
 
   useEffect(() => {
+    if (!isAuthLoading && !user && !showFreeApp && !showLoginScreen) {
+      trackFunnelEventOnce('pva_landing_view');
+    }
+  }, [isAuthLoading,user,showFreeApp,showLoginScreen]);
+
+  useEffect(() => {
+    if (!user && showLoginScreen && authMode === 'register') trackFunnelEvent('pva_signup_view');
+  }, [user,showLoginScreen,authMode]);
+
+  useEffect(() => {
+    if (showUpgradeModal) trackFunnelEvent('pva_upgrade_view');
+  }, [showUpgradeModal]);
+
+  useEffect(() => {
     if (!user || !emailVerified) return;
     let active = true;
     let expiry: ReturnType<typeof setTimeout>;
@@ -100,6 +115,7 @@ export const App: React.FC = () => {
         const next = await response.json();
         if (!active) return;
         setAccess(next);
+        if (next.plan === 'trial') trackFunnelEventOnce('pva_trial_access');
         setAccessError(false);
         clearTimeout(expiry);
         if (next.endsAt) {
@@ -130,6 +146,7 @@ export const App: React.FC = () => {
       if (authMode === 'login') await signInWithEmailAndPassword(auth, email, password);
       else {
         const { user: account } = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        trackFunnelEvent('pva_signup_success', { auth_method:'email' });
         await sendVerification(account);
       }
     } catch (err: any) {
@@ -165,7 +182,10 @@ export const App: React.FC = () => {
         return;
       }
       await account.getIdToken(true);
-      if (auth.currentUser?.uid === account.uid) setEmailVerified(true);
+      if (auth.currentUser?.uid === account.uid) {
+        setEmailVerified(true);
+        trackFunnelEventOnce('pva_email_verified');
+      }
     } catch {
       setVerificationMessage('Não foi possível consultar a confirmação. Tente novamente.');
     } finally {
@@ -176,7 +196,11 @@ export const App: React.FC = () => {
   const handleGoogleAuth = async () => {
     setAuthError('');
     try {
-      await signInWithPopup(auth, googleProvider);
+      const result = await signInWithPopup(auth, googleProvider);
+      if (getAdditionalUserInfo(result)?.isNewUser) {
+        trackFunnelEvent('pva_signup_success', { auth_method:'google' });
+        if (result.user.emailVerified) trackFunnelEventOnce('pva_email_verified');
+      }
     } catch (err: any) {
       if (err.code !== 'auth/popup-closed-by-user') {
         setAuthError('Erro ao iniciar sessão com o Google.');
@@ -190,6 +214,7 @@ export const App: React.FC = () => {
       setShowLoginScreen(true);
       return;
     }
+    trackFunnelEvent('pva_checkout_click', { plan });
     setIsCheckoutLoading(true);
     setCheckoutError('');
     try {
@@ -200,11 +225,14 @@ export const App: React.FC = () => {
       });
       const data = await res.json();
       if (res.ok && data.init_point) {
+        trackFunnelEvent('pva_checkout_redirect', { plan });
         window.location.href = data.init_point;
       } else {
+        trackFunnelEvent('pva_checkout_error');
         setCheckoutError(data.error || "Ocorreu um erro ao conectar com o banco. Tente novamente.");
       }
     } catch (error) {
+      trackFunnelEvent('pva_checkout_error');
       setCheckoutError("Falha na comunicação. Verifique a sua internet.");
     }
     setIsCheckoutLoading(false);
@@ -238,7 +266,13 @@ export const App: React.FC = () => {
         potBB: boardCards.length ? potBB : null,
         callBB: boardCards.length ? callBB : null,
       }, boardCards.length ? user ?? undefined : undefined);
-      if (isMounted) { setDecision(result); setIsCalculating(false); }
+      if (isMounted) {
+        setDecision(result);
+        setIsCalculating(false);
+        if (result.action !== 'AGUARDANDO' && result.action !== 'ERRO') {
+          trackFunnelEventOnce('pva_first_analysis', { analysis_mode:boardCards.length ? 'postflop' : 'preflop' });
+        }
+      }
     };
     getDecision();
     return () => { isMounted = false; };
@@ -249,6 +283,7 @@ export const App: React.FC = () => {
       setShowUpgradeModal(true);
       return;
     }
+    trackFunnelEvent('pva_signup_intent', { entry_point:'study' });
     setAuthMode('register');
     setAuthError('');
     setShowLoginScreen(true);
@@ -395,7 +430,7 @@ export const App: React.FC = () => {
 
     // --- LANDING PAGE DE ALTA CONVERSÃO ---
     return (
-      <div className="min-h-screen bg-[#020806] text-slate-100 font-sans selection:bg-amber-400 selection:text-slate-950 relative overflow-x-hidden">
+      <div id="pva-landing" className="min-h-screen bg-[#020806] text-slate-100 font-sans selection:bg-amber-400 selection:text-slate-950 relative overflow-x-hidden">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-emerald-600/10 blur-[140px] pointer-events-none rounded-full"></div>
         <div className="absolute top-[40%] right-[-10%] w-[500px] h-[500px] bg-amber-500/5 blur-[160px] pointer-events-none rounded-full"></div>
 
@@ -427,7 +462,7 @@ export const App: React.FC = () => {
                 Entrar
               </button>
               <button
-                onClick={() => { setAuthMode('register'); setShowLoginScreen(true); }}
+                onClick={() => { trackFunnelEvent('pva_signup_intent', { entry_point:'header' }); setAuthMode('register'); setShowLoginScreen(true); }}
                 className="bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 text-xs font-black px-5 py-2.5 rounded-xl shadow-[0_0_20px_rgba(245,158,11,0.3)] hover:scale-105 active:scale-95 transition-all uppercase tracking-wider"
               >
                 Testar PRO por 3 dias
@@ -449,7 +484,7 @@ export const App: React.FC = () => {
               <a href={telegramCommunityUrl} target="_blank" rel="noopener noreferrer" onClick={() => setMobileMenuOpen(false)} className="text-sm font-semibold text-cyan-300">Comunidade no Telegram</a>
               <div className="pt-3 border-t border-emerald-900/60 flex flex-col gap-3">
                 <button onClick={() => { setAuthMode('login'); setShowLoginScreen(true); }} className="w-full py-2.5 text-center text-xs font-bold text-emerald-400 bg-emerald-950/40 rounded-xl">Entrar</button>
-                <button onClick={() => { setAuthMode('register'); setShowLoginScreen(true); }} className="w-full py-2.5 text-center text-xs font-black text-slate-950 bg-gradient-to-r from-amber-500 to-amber-400 rounded-xl shadow-md">Testar PRO por 3 dias</button>
+                <button onClick={() => { trackFunnelEvent('pva_signup_intent', { entry_point:'header' }); setAuthMode('register'); setShowLoginScreen(true); }} className="w-full py-2.5 text-center text-xs font-black text-slate-950 bg-gradient-to-r from-amber-500 to-amber-400 rounded-xl shadow-md">Testar PRO por 3 dias</button>
               </div>
             </div>
           )}
@@ -480,13 +515,13 @@ export const App: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-2xl mx-auto mb-3">
             <button
-              onClick={() => { setAuthMode('register'); setAuthError(''); setShowLoginScreen(true); }}
+              onClick={() => { trackFunnelEvent('pva_signup_intent', { entry_point:'hero' }); setAuthMode('register'); setAuthError(''); setShowLoginScreen(true); }}
               className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 font-black rounded-2xl shadow-[0_0_30px_rgba(245,158,11,0.4)] hover:scale-105 active:scale-95 transition-all text-sm uppercase tracking-wider flex items-center justify-center gap-2"
             >
               Criar conta e testar PRO <ArrowRight className="w-4 h-4" />
             </button>
             <button
-              onClick={() => { setShowFreeApp(true); window.scrollTo(0, 0); }}
+              onClick={() => { trackFunnelEvent('pva_free_open'); setShowFreeApp(true); window.scrollTo(0, 0); }}
               className="w-full sm:w-auto px-8 py-4 bg-[#0c2419] border border-emerald-800/80 text-emerald-300 font-bold rounded-2xl hover:bg-emerald-950/50 hover:text-white transition-all text-sm uppercase tracking-wider"
             >
               Testar pré-flop sem cadastro
@@ -580,7 +615,7 @@ export const App: React.FC = () => {
                   <ShieldCheck className="w-6 h-6 text-amber-400" />
                 </div>
                 <h3 className="text-xl font-bold text-white mb-3">100% Otimizado p/ Celular</h3>
-                <p className="text-sm text-slate-400 leading-relaxed">Projetado especificamente para rodar perfeitamente no navegador do seu celular enquanto joga online ou ao vivo.</p>
+                <p className="text-sm text-slate-400 leading-relaxed">Projetado para estudar e revisar situações de poker pelo navegador do celular, fora das partidas. Não é uma ferramenta de assistência em tempo real.</p>
               </div>
             </div>
           </div>
@@ -746,6 +781,7 @@ export const App: React.FC = () => {
             <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
               <button onClick={() => setActiveModal('terms')} className="hover:text-amber-400 transition-colors">Termos de Uso</button>
               <button onClick={() => setActiveModal('privacy')} className="hover:text-amber-400 transition-colors">Política de Privacidade</button>
+              <button onClick={openAnalyticsConsentSettings} className="hover:text-amber-400 transition-colors">Preferências de métricas</button>
               <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="hover:text-emerald-400 transition-colors flex items-center gap-1 font-bold text-emerald-400">
                 <MessageSquare className="w-3.5 h-3.5" /> Suporte WhatsApp
               </a>
@@ -838,7 +874,9 @@ export const App: React.FC = () => {
                     <p>A sua privacidade é fundamental para nós. Esta política descreve como recolhemos e tratamos as suas informações.</p>
                     <p><strong>1. Dados Recolhidos:</strong> Recolhemos o seu endereço de e-mail através do processo de autenticação (Firebase) estritamente para gerir o seu acesso e status de utilizador PRO.</p>
                     <p><strong>2. Pagamentos seguros:</strong> Todos os pagamentos são processados diretamente pelo Mercado Pago, não armazenamos dados de cartões de crédito no nosso servidor.</p>
-                    <p><strong>3. Segurança:</strong> Utilizamos protocolos criptografados e Firebase Firestore para garantir a integridade e segurança dos seus dados.</p>
+                    <p><strong>3. Segurança:</strong> Utilizamos protocolos criptografados e Firebase Firestore para proteger os seus dados, conforme as configurações de acesso.</p>
+                    <p><strong>4. Métricas opcionais:</strong> Com seu consentimento, usamos Google Analytics para medir visitas e etapas do uso do aplicativo. O serviço pode utilizar identificadores e cookies analíticos. Não enviamos e-mails, cartas nem análises individuais nos eventos. Você pode recusar ou revogar a permissão em “Preferências de métricas”.</p>
+                    <button type="button" onClick={openAnalyticsConsentSettings} className="text-amber-300 text-left underline">Alterar preferência de métricas</button>
                   </>
                 )}
               </div>
@@ -1100,6 +1138,10 @@ export const App: React.FC = () => {
           <DecisionDisplay decision={decision} />
         </div>
         {gameMode !== 'CASH' && <TournamentICMPanel mode={gameMode} />}
+        <button type="button" onClick={openAnalyticsConsentSettings}
+          className="text-xs text-slate-400 underline underline-offset-2 self-center mt-3">
+          Preferências de métricas
+        </button>
       </main>
 
       {showUpgradeModal && (
