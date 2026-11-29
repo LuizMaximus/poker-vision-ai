@@ -22,7 +22,7 @@ export function validateStudyContext(
   action: ActionToHero,
   boardLength: number,
 ): string | null {
-  const isBB = (value: unknown, min: number, max: number) =>
+  const isBB = (value: unknown, min: number, max: number): value is number =>
     typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 
   if (input.stackBB !== undefined && !isBB(input.stackBB, STACK_MIN_BB, STACK_MAX_BB)) {
