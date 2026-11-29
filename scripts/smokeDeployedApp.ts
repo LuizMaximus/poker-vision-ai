@@ -38,16 +38,38 @@ const hand={
 try {
   console.log('Checking public deployment:',base);
   console.log('Expected GitHub revision:',expected);
-  const healthy=await request('/api/health');
-  ensure(healthy.status===200&&typeof healthy.data==='object'&&healthy.data!==null,
-    '/api/health indisponível ou retornou HTML; possível versão antiga, rota inexistente ou falha do serviço. HTTP '+healthy.status);
-  const health=healthy.data as {status?:unknown;service?:unknown;revision?:unknown;features?:unknown};
-  ensure(health.status==='ok' && health.service==='poker-vision-ai',
-    '/api/health não identificou o serviço Poker Vision AI.');
-  ensure(typeof health.revision==='string' && /^[a-f0-9]{40}$/.test(health.revision),
-    'Render não forneceu RENDER_GIT_COMMIT: revisão publicada não pode ser comprovada.');
-  ensure(health.revision===expected,
-    'Versão divergente: Render='+health.revision+', GitHub main='+expected+'. Verifique auto-deploy e configuração de branch no painel Render.');
+  // O push GitHub e o deploy Render podem ocorrer em paralelo.
+  // Aguardar a revisão desejada em vez de falhar imediatamente por race condition.
+  const waitSeconds=Number(process.env.DEPLOY_WAIT_SECONDS||240);
+  ensure(Number.isFinite(waitSeconds)&&waitSeconds>=0&&waitSeconds<=600,
+    'DEPLOY_WAIT_SECONDS inválido');
+  const deadline=Date.now()+waitSeconds*1000;
+  let verified=false;
+  let detail='Sem resposta da rota /api/health.';
+  do {
+    try {
+      const healthy=await request('/api/health');
+      if(healthy.status===200&&typeof healthy.data==='object'&&healthy.data!==null) {
+        const health=healthy.data as {status?:unknown;service?:unknown;revision?:unknown};
+        if(health.status==='ok'&&health.service==='poker-vision-ai'&&health.revision===expected) {
+          verified=true;
+          break;
+        }
+        detail=typeof health.revision==='string'
+          ? 'Render revision='+health.revision+'; GitHub='+expected
+          : '/api/health não informou RENDER_GIT_COMMIT (HTTP '+healthy.status+').';
+      } else {
+        detail='/api/health ausente ou conteúdo inesperado (HTTP '+healthy.status+').';
+      }
+    } catch (e) {
+      detail=e instanceof Error?e.message:String(e);
+    }
+    if(Date.now()>=deadline)break;
+    console.log('Aguardando deploy compatível:',detail);
+    await new Promise(resolve=>setTimeout(resolve,15000));
+  } while(Date.now()<=deadline);
+  ensure(verified,
+    'Deploy não confirmado dentro da janela: '+detail+'. Verifique domínio, status Live, branch, auto-deploy, logs e RENDER_GIT_COMMIT.');
   checks.push('Health e commit Render correspondem exatamente ao GitHub.');
 
   const html=await fetch(base+'/',{signal:AbortSignal.timeout(90_000),cache:'no-store'});
