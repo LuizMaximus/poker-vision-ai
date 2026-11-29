@@ -1,0 +1,28 @@
+name: Validar fonte BB Ante licenciada
+
+on:
+  push:
+    branches:
+      - 'feat/9max-ante-reference-gates-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Baixar arquivo BB ante diretamente da fonte licenciada
+        run: |
+          curl --fail --location --retry 3 --max-time 60 --output bb-ante.json             'https://www.rangemyhand.com/data/push-fold-ranges-bb-ante.json'
+          sha256sum bb-ante.json
+      - name: Verificar metadados e categorias das mãos
+        run: npx tsx scripts/probeBbAnteDataset.ts bb-ante.json
