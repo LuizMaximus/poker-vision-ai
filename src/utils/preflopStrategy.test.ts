@@ -115,3 +115,58 @@ test('stack fora da faixa válida não entra no motor', () => {
   assert.equal(decide({stackBB:0}).action,'ERRO');
   assert.equal(decide({stackBB:Infinity}).action,'ERRO');
 });
+
+test('1 a 8 BB não recomenda minraise acima do stack com AA first-in', () => {
+  for (const stackBB of [1, 2, 4, 8]) {
+    const d=decide({stackBB,position:'BTN',heroHand:['As','Ah'],actionToHero:'unopened'});
+    assert.equal(d.action,'ALL-IN','stack '+stackBB);
+    assert.match(d.sizing,/All-in|shove/i);
+  }
+});
+
+test('short stack SB first-in amplia candidatas a shove (não é solver GTO)', () => {
+  const hands: Array<[string,string]>=[['As','2d'],['Ks','8d'],['Js','8d'],['Ts','7s'],['Qs','7d']];
+  for (const heroHand of hands) {
+    const d=decide({heroHand,position:'SB',stackBB:10,actionToHero:'unopened'});
+    assert.equal(d.action,'ALL-IN',heroHand.join(''));
+    assert.match(d.rationale,/heurística/);
+  }
+  assert.equal(decide({heroHand:['Qs','7d'],position:'SB',stackBB:12}).action,'FOLD');
+  assert.equal(decide({heroHand:['Ks','4d'],position:'SB',stackBB:12}).action,'ALL-IN');
+  assert.equal(decide({heroHand:['Ks','4d'],position:'SB',stackBB:15}).action,'FOLD');
+});
+
+test('short stack com limper e mão premium não gera sizing superior à pilha', () => {
+  const d=decide({heroHand:['As','Ah'],position:'BB',stackBB:4,actionToHero:'limp'});
+  assert.equal(d.action,'ALL-IN');
+  assert.match(d.sizing,/4 BB/);
+});
+
+test('call pré-flop com sizing informado não afirma ausência do valor', () => {
+  const d=decide({heroHand:['Ks','Js'],position:'BTN',stackBB:40,actionToHero:'raise',
+    aggressorPosition:'CO',facingSizeBB:2.5});
+  assert.equal(d.action,'CALL');
+  assert.match(d.sizing,/2,5 BB/);
+  assert.doesNotMatch(d.sizing,/não informado/);
+});
+
+test('cash com stack menor que open normal não sugere aposta maior que stack', () => {
+  const d=decide({gameMode:'CASH',heroHand:['As','Ah'],position:'BTN',stackBB:1});
+  assert.equal(d.action,'ALL-IN');
+  assert.match(d.sizing,/1 BB/);
+});
+
+test('pré-flop nunca gera raise numérico acima do stack efetivo (cenários de borda)', () => {
+  for (const stackBB of [1,2,4,8,10,12,19,40,100]) {
+    for (const gameMode of ['CASH','MTT','SPIN'] as const) {
+      for (const actionToHero of ['unopened','limp','raise','3bet'] as const) {
+        const position=gameMode==='SPIN'?'SB':'BTN';
+        const d=decide({gameMode,stackBB,position,heroHand:['As','Ah'],actionToHero,
+          facingSizeBB: actionToHero==='raise'||actionToHero==='3bet'?2.5:null});
+        const match=d.sizing.match(/^([\\d.,]+) BB \\(total\\)$/);
+        if (match) assert.ok(Number(match[1].replace(',','.')) <= stackBB,
+          'Sizings não podem exceder o stack: '+JSON.stringify(d));
+      }
+    }
+  }
+});

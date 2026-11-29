@@ -47,3 +47,48 @@ Execute `npm ci && npm run lint && npm test && npm run build`. A suíte cobre AA
 - Rodar `npm ci && npm run lint && npm test && npm run build`. A CI executa essas etapas em PRs e `main`.
 
 Referências conceituais: [PokerStars — Pot Odds](https://www.pokerstars.com/poker/learn/lesson/pot-odds/), [PokerStars — Stacks efetivos](https://www.pokerstars.com/poker/learn/strategies/how-to-play-against-short-stacks-in-poker-tournaments/).
+
+## Etapa 3 — Auditoria de push/fold e benchmark externo
+
+**Não há ranges de solver comerciais incluídos no repositório.** A aplicação ainda produz heurísticas e não pode ser anunciada como GTO validado. Regras como `canShoveSmallBlindShort` são aproximações pedagógicas, não uma cópia de frequências de Nash.
+
+### Correções de segurança estratégica
+
+- Com stack de **1 a 8 BB** no pré-flop first-in, o motor não indica abertura fixa superior ou quase equivalente à pilha; utiliza shove para mãos selecionadas ou fold.
+- **Small blind first-in com até 12 BB** considera uma família de shove distinta daquela usada em UTG, sem aplicar um range idêntico em todas as posições. Essa decisão permanece aproximada.
+- Em pote com limper, **até 8 BB**, mãos fortes deixam de receber um iso-raise fixo que possa exceder o stack.
+- Quando uma aposta anterior tem valor definido, respostas de **CALL pré-flop** mostram o total a igualar e avisam que é preciso descontar os blinds/fichas já investidos, em vez de afirmar que o tamanho não foi informado.
+
+### Como comparar com solver autorizado
+
+1. Exporte legalmente uma solução do seu solver. **Não copie ranges sujeitos a licença incompatível com o uso no produto.**
+2. Preencha uma cópia local do arquivo `docs/solver-benchmark.template.json`. Depois de verificar seus direitos, altere `rights` para `user-owned` ou `licensed-for-benchmark`.
+3. Para cada `spot`, informe `id`, `input` (os campos de `PreflopDecisionInput`, incluindo `stackBB`) e as `frequencies` das ações, de 0 a 1, somando exatamente 1. Exemplo de formato **sintético, não extraído de solver**:
+
+```json
+{
+  "id": "exemplo-apenas-de-schema",
+  "input": {
+    "heroHand": ["As", "Jd"],
+    "position": "BTN",
+    "stackDepth": "low",
+    "stackBB": 10,
+    "actionToHero": "unopened",
+    "gameMode": "MTT"
+  },
+  "frequencies": { "FOLD": 0.2, "ALL-IN": 0.8 }
+}
+```
+
+4. Execute `npm run benchmark:solver -- caminho/arquivo-autorizado.json`. O relatório lista quantidade de spots comparados, divergências, estratégias mistas e casos ignorados por contexto incompatível.
+
+O comparador **não aceita** como equivalentes bases 8-max contra o motor 6-max, com antes contra sem antes, com rake contra sem rake, nem soluções ICM contra chipEV. Ele também ignora casos enfrentando raise/3-bet sem posição e sizing do agressor. Mesmo que a taxa de concordância seja alta, ela indica semelhança de ações, **não** diferenças de EV nem lucratividade.
+
+### Fontes de referência e licenciamento
+
+- [PokerStars Learn — Facing 3-Bets](https://www.pokerstars.com/poker/learn/lesson/facing-3-bets/): fundamentos de defesa conforme posição, stack e sizing.
+- [GTO Mentor — Heads-Up Push/Fold](https://www.gtomentor.com/insights/turbo-tournament-strategy-push-fold-guide): exemplos de equilíbrio heads-up por stack; não representam automaticamente MTT full-ring ou Spin 3-handed.
+- [GTO Wizard — ICM Preflop Ranges](https://blog.gtowizard.com/how-to-review-icm-preflop-ranges/): critérios para distinguir chipEV de ICM.
+- [ART/GTO — MTT Ranges](https://artgto.com/mtt-ranges/): demonstração de gráficos com premissas diferentes; **proíbe uso em produtos comerciais sem autorização escrita**, portanto não integrar essas tabelas ao código.
+
+**Próxima dependência:** para validação GTO efetiva, precisamos de exportações autorizadas com exatamente as mesmas premissas e, depois, implementar modelo de antes, rake e ICM antes de comparar contextos em que essas variáveis sejam relevantes.
