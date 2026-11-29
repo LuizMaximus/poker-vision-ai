@@ -12,7 +12,7 @@ function fixture(): OpenPushFoldReference {
   return {
     version:'0.3.0', license:'https://creativecommons.org/licenses/by/4.0/',
     model:{antes:0,deadMoneyBB:1.5,stackConvention:'total stack in big blinds before posting blinds'},
-    hands,
+    hands:[...hands],
     spots:[5,8,10,12].flatMap(stackBB=>positions.map(p=>({
       table:'6max',seat:p.seat,playersBehind:p.behind,stackBB,
       pushFreq:hands.map(()=>1),
