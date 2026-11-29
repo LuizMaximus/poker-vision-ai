@@ -98,6 +98,27 @@ try {
       bbAnte.status+' action='+action(bbAnte));
   checks.push('Consulta pública 9-max BB-ante 1BB respondeu ALL-IN.');
 
+  // Em 9–12BB o dataset é somente árvore shove/fold, sem minraises:
+  // não converter suas classificações em recomendações de all-in.
+  const deeperStudy=await request('/api/poker/calculate',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({...hand,stackBB:10,heroHand:['As','Ad']}),
+  });
+  ensure(deeperStudy.status===200 && action(deeperStudy)==='ESTUDO',
+    'Consulta 10BB deve responder ESTUDO (sem all-in automático); HTTP='+
+      deeperStudy.status+' action='+action(deeperStudy));
+  checks.push('Consulta 10BB sem ante responde ESTUDO, não ALL-IN.');
+
+  const bbaStudy=await request('/api/poker/calculate',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({...hand,stackBB:12,heroHand:['As','Ad'],tableSize:9,
+      position:'UTG2',anteTotalBB:1,anteStructure:'bb-ante'}),
+  });
+  ensure(bbaStudy.status===200 && action(bbaStudy)==='ESTUDO',
+    'Consulta 12BB 9-max com BB Ante deve responder ESTUDO; HTTP='+
+      bbaStudy.status+' action='+action(bbaStudy));
+  checks.push('Consulta 12BB 9-max BBA responde ESTUDO, sem all-in automático.');
+
   const excluded=await request('/api/poker/calculate',{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({...hand,position:'MP',tableSize:9}),

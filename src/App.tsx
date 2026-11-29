@@ -302,7 +302,7 @@ export const App: React.FC = () => {
     ? ['UTG','CO','BTN','SB'].includes(position)
     : tableSize === 9 && ['UTG','UTG2','CO','BTN','SB'].includes(position);
   const referenceEligible = gameMode === 'MTT' && [6,9].includes(tableSize) &&
-    sourceAnteEligible && Number.isInteger(stackBB) && stackBB >= 5 && stackBB <= 8 &&
+    sourceAnteEligible && Number.isInteger(stackBB) && stackBB >= 5 && stackBB <= 12 &&
     boardCards.length === 0 && actionToHero === 'unopened' && sourcePositionEligible;
 
   if (user && !emailVerified) {
@@ -1092,7 +1092,7 @@ export const App: React.FC = () => {
               className="mt-1 accent-amber-400" />
             <span className="text-xs text-emerald-200 leading-relaxed">
               <strong className="text-amber-300 block mb-1">Usar range licenciado de estudo (opcional)</strong>
-              Confirmo cenário MTT {tableSize}-max, todos os {tableSize} jogadores com stacks iguais ANTES dos blinds{anteStructure==='bb-ante'?' e BB ante':''}, 5–8 BB e mesa em fold. O modelo é {anteStructure==='bb-ante'?'BB Ante 1 BB (v0.2.0)':'sem ante (v0.3.0)'}, RangeMyHand CC BY 4.0, chipEV push/fold. Na mesa 9-max, UTG+2 corresponde ao MP da fonte (6 jogadores por agir); MP local não é coberto. Estratégias mistas não recebem ação única.
+              Confirmo cenário MTT {tableSize}-max, todos os {tableSize} jogadores com stacks iguais ANTES dos blinds{anteStructure==='bb-ante'?' e BB ante':''}, 5–12 BB e mesa em fold. O modelo é {anteStructure==='bb-ante'?'BB Ante 1 BB (v0.2.0)':'sem ante (v0.3.0)'}, RangeMyHand CC BY 4.0, chipEV push/fold. Na mesa 9-max, UTG+2 corresponde ao MP da fonte (6 jogadores por agir); MP local não é coberto. Em 9–12 BB, TODAS as classificações são apenas ESTUDO da árvore push/fold: min-raise e limp não foram avaliados. Estratégias mistas não recebem ação única.
             </span>
           </label>
         )}

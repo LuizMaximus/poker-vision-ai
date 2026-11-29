@@ -4,12 +4,14 @@
  * Source snapshot: https://github.com/hasuwini77/push-fold-ranges/tree/c913a168742ee39743b4a9c1c0ec645480b533d7
  * License: https://creativecommons.org/licenses/by/4.0/
  * Adaptation: frequency >=95% => P, <=5% => F, between => M (do not force action).
- * 6-max and 9-max for source-supported seats; chipEV first-in, no-ante or exact 1BB BB-ante; equal stacks BEFORE posting.
+ * 6-max/9-max supported seats; chipEV first-in, no-ante or exact 1BB BBA; equal stacks BEFORE posting. 9–12BB is strictly a push/fold-ONLY study, never real-action advice.
  * No GTO guarantees, no full range frequencies or EV estimates.
  */
 import type { TablePosition } from './pokerTypes';
 import { LICENSED_9MAX_CATEGORIES } from './licensed9MaxRanges';
 import { LICENSED_BBA_CATEGORIES } from './licensedBbAnteRanges';
+import { LICENSED_STUDY_9TO12_NO_ANTE } from './licensedExtendedNoAnteRanges';
+import { LICENSED_STUDY_9TO12_BBA } from './licensedExtendedBbAnteRanges';
 import type { AnteStructure } from './anteStructure';
 import type { TableSize } from './tableContext';
 export const LICENSED_RANGE_CREDIT = 'RangeMyHand v0.3.0 (CC BY 4.0, classificação adaptada)';
@@ -52,7 +54,7 @@ export function lookupLicensedFirstIn(
   cards:readonly string[], position:TablePosition, stackBB:number, tableSize: TableSize=6,
   anteStructure: AnteStructure='none',
 ): LicensedRangeResult|null {
-  if (!Number.isInteger(stackBB)||stackBB<5||stackBB>8) return null;
+  if (!Number.isInteger(stackBB)||stackBB<5||stackBB>12) return null;
   if (tableSize !== 6 && tableSize !== 9) return null;
   if (anteStructure !== 'none' && anteStructure !== 'bb-ante') return null;
   const handClass=cardsToStartingHandClass(cards);
@@ -61,10 +63,13 @@ export function lookupLicensedFirstIn(
   // Na nossa mesa 9-max, esse assento é UTG2. O MP local tem 5 atrás: SEM range.
   const sourceSeat = tableSize === 9 && position === 'UTG2' ? 'MP' : position;
   if (tableSize === 9 && position === 'MP') return null;
-  const rangeTable = anteStructure === 'bb-ante'
-    ? LICENSED_BBA_CATEGORIES
-    : tableSize === 9 ? LICENSED_9MAX_CATEGORIES : CODES;
-  const key = anteStructure === 'bb-ante'
+  const extended = stackBB >= 9;
+  const rangeTable = extended
+    ? (anteStructure === 'bb-ante' ? LICENSED_STUDY_9TO12_BBA : LICENSED_STUDY_9TO12_NO_ANTE)
+    : anteStructure === 'bb-ante'
+      ? LICENSED_BBA_CATEGORIES
+      : tableSize === 9 ? LICENSED_9MAX_CATEGORIES : CODES;
+  const key = extended || anteStructure === 'bb-ante'
     ? tableSize+'max:'+stackBB+':'+sourceSeat : stackBB+':'+sourceSeat;
   const code=rangeTable[key]?.[INDEX.get(handClass)??-1];
   if(!code)return null;

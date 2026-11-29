@@ -11,7 +11,7 @@ if(data.version!=='0.2.0' || !data.license?.includes('creativecommons.org/licens
    data.hands?.length!==169 || !Array.isArray(data.spots)) throw Error('BBA fonte incompatível');
 const seatByTable:{[k:string]:string[]}={'6max':['UTG','CO','BTN','SB'],'9max':['UTG','MP','CO','BTN','SB']};
 const output:Record<string,string>={};
-for(const [table,seats] of Object.entries(seatByTable))for(const bb of [5,6,7,8])for(const seat of seats){
+for(const [table,seats] of Object.entries(seatByTable))for(const bb of [9,10,11,12])for(const seat of seats){
  const spot=data.spots.filter((s:{table:string;seat:string;stackBB:number})=>s.table===table&&s.seat===seat&&s.stackBB===bb);
  if(spot.length!==1||!Array.isArray(spot[0].pushFreq)||spot[0].pushFreq.length!==169)
     throw Error('Spot BBA ausente '+table+':'+seat+':'+bb);

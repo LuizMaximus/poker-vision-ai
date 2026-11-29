@@ -39,7 +39,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
     service: 'poker-vision-ai',
     status: 'ok',
     revision: process.env.RENDER_GIT_COMMIT ?? null,
-    features: ['table-3-6-9', 'ante-structure', 'licensed-pushfold-5-8', 'icm-study'],
+    features: ['table-3-6-9', 'ante-structure', 'licensed-pushfold-5-8', 'licensed-pushfold-9-12-study', 'icm-study'],
   });
 });
 
