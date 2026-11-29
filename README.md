@@ -167,3 +167,16 @@ A aprovação de `npm run build` no GitHub **não confirma** que o Render public
 - O smoke **não** realiza pagamentos nem grava dados na conta. Um resultado verde não substitui testes manuais de Firebase, fluxo de compra, webhook e uso em Android. Se `RENDER_GIT_COMMIT` estiver ausente ou não corresponder à `main`, a versão é considerada não verificada.
 
 É possível executar a auditoria localmente com `TARGET_URL=https://poker-vision-ai.onrender.com EXPECTED_SHA=<SHA-40> npx tsx scripts/smokeDeployedApp.ts` no Node.js 22, após `npm ci`. Os testes públicos devem ser executados **fora das sessões reais de poker**.
+
+## Etapa 9 — Estudo push/fold estendido a 9–12 BB
+
+O modo de referência licenciado aceita agora **5–12 BB inteiros** para torneios MTT de **6 ou 9 jogadores**, sem ante ou com BBA exatamente 1 BB, apenas nas posições fornecidas pela RangeMyHand e com **stacks iniciais iguais antes dos blinds e ante**. Mantém as fontes CC BY 4.0 e a correspondência 9-max UTG2 = MP da fonte (seis jogadores restantes por agir).
+
+- **Em 5–8 BB**, a referência continua indicando shove/fold quando a probabilidade da ação correspondente supera 95%; uma frequência mista retorna ESTUDO. São indicações condicionais ao modelo simplificado, não estratégias ICM validadas.
+- **Em 9–12 BB**, **todas** as respostas do modo licenciado são `ESTUDO`, mesmo quando a fonte classifica a mão como shove ou fold puro. O texto informa a classificação da árvore *push/fold*, que **não compara min-raise, limp ou linhas pós-flop**. Uma classificação de shove não deve ser interpretada como ordem de all-in na partida.
+- Os ranges não entram automaticamente no motor padrão: exigem confirmação explícita e nenhum ante individual ou stack desigual pode acionar essa consulta.
+- A auditoria da CI baixa os dois datasets originais e compara **24.336 classificações**: 2 fontes × (4 spots 6-max + 5 spots 9-max) × 8 stacks (5–12 BB) × 169 classes. O relatório é verificado contra checksums SHA-256 e resulta em falha se qualquer classificação diferir.
+- O smoke test de produção inclui novos cenários: 10 BB 6-max sem ante e 12 BB 9-max com BBA **devem retornar ESTUDO**, preservando a barreira entre análise didática e recomendação.
+- **Aderência à própria fonte não é validação estratégica independente nem previsão de lucro.** Permanecem fora do escopo ICM, antes individuais, Spin 3-handed, ranges enfrentando raise/3-bet e stacks assimétricos.
+
+Atribuição preservada: **RangeMyHand Nash push/fold ranges (www.rangemyhand.com), CC BY 4.0**, versão 0.3.0 sem ante e versão 0.2.0 com BBA. Adaptação: frequências convertidas em P/F/M usando limites 95%/5%.
