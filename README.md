@@ -180,3 +180,44 @@ O modo de referência licenciado aceita agora **5–12 BB inteiros** para tornei
 - **Aderência à própria fonte não é validação estratégica independente nem previsão de lucro.** Permanecem fora do escopo ICM, antes individuais, Spin 3-handed, ranges enfrentando raise/3-bet e stacks assimétricos.
 
 Atribuição preservada: **RangeMyHand Nash push/fold ranges (www.rangemyhand.com), CC BY 4.0**, versão 0.3.0 sem ante e versão 0.2.0 com BBA. Adaptação: frequências convertidas em P/F/M usando limites 95%/5%.
+
+## Etapa 10 — Medição consentida do funil comercial (Firebase Analytics / GA4)
+
+**Objetivo:** descobrir se o gargalo está na visita, teste gratuito, registro, primeira análise ou intenção de pagamento. O app web já tinha o `measurementId` público do Firebase configurado; agora os eventos são instrumentados por `firebase/analytics` **exclusivamente após opt-in**. Não há Pixel Meta nem cookies de marketing implementados nesta etapa.
+
+### Privacidade e consentimento
+
+- Antes de escolher **Permitir métricas**, o SDK do Analytics não é importado e o app não envia eventos personalizados. A pessoa pode escolher **Não permitir** e continuar usando o serviço.
+- A escolha fica em `localStorage` sob a chave `pva_analytics_consent_v1`; a configuração é reaberta pelo botão **Preferências de métricas** no rodapé da landing e no aplicativo. A recusa desativa a coleta; a revogação desativa novas medições, não apaga eventos históricos já enviados.
+- Cada evento permite **somente** parâmetros enumerados pela taxonomia em `src/utils/funnelEvents.ts`: entrada (header/hero/free_app/pricing/study/auth), método (email/google), plano (mensal/semestral/anual) e contexto (preflop/postflop). Não enviamos e-mail, UID, cartas, stack, estratégia, apostas, nome, pagamento, dados de cartão nem query strings como parâmetros personalizados.
+- Como GA4 pode utilizar identificadores analíticos e cookies depois da autorização, a política foi atualizada e deve receber revisão jurídica antes de expansão comercial. Sem consentimento, esses visitantes não aparecem nesses eventos: **o funil de GA4 será uma amostra opt-in, não necessariamente representativa do tráfego total**.
+- Uso de publicidade personalizada e transmissão de eventos ao Meta não estão habilitados por esta instrumentação.
+
+### Taxonomia e interpretação (eventos customizados)
+
+| Evento | Disparo | Leitura correta |
+|---|---|---|
+| `pva_landing_view` | Exibição da landing sob consentimento | Exibição consentida da landing, não visitante único |
+| `pva_free_open` | Clique para abrir pré-flop gratuito | Intenção de uso sem conta |
+| `pva_first_analysis` | Primeira resposta útil da API na sessão da página | Uso do motor observado, não conclusão de aula |
+| `pva_signup_intent` | Clique em CTA para cadastrar | Interesse declarado |
+| `pva_signup_view` | Formulário de registro exibido | Exposição ao formulário |
+| `pva_signup_success` | Firebase criou conta via email ou Google novo | Cadastro criado; pode precisar verificar email |
+| `pva_email_verified` | Confirmação de email no app ou Google novo verificado | Confirmação observada; pode faltar cobertura de retornos |
+| `pva_trial_access` | Backend retornou `trial` pela primeira vez na sessão da página | **Acesso trial observado**, não necessariamente primeira ativação da conta |
+| `pva_upgrade_view` | Modal de upgrade apareceu | Oferta visualizada |
+| `pva_checkout_click` | Botão de pagamento clicado com conta autenticada | Tentativa, **não** compra |
+| `pva_checkout_redirect` | Backend retornou URL de checkout | Redirecionamento, **não** pagamento confirmado |
+| `pva_checkout_error` | Falha do backend na tentativa de checkout | Fricção sem armazenar mensagem de erro |
+
+A **compra paga** só é confirmada pelo webhook do Mercado Pago e registrada no Firestore `processedPayments` / perfil `users`; redirecionamento, tela de sucesso ou clique NÃO contam como compra. Os planos atuais são pagamentos antecipados por período e não garantem renovação automática; portanto não chamar pagamento único de MRR.
+
+### Consultar os dados
+
+1. Confirme no **Firebase Console → Analytics → Dashboard** que o projeto está vinculado a uma propriedade do Google Analytics 4. O código contém um `measurementId`, mas isso por si só **não comprova que os relatórios estão ativos**.
+2. No Google Analytics 4 da propriedade correta, use **Relatórios → Engajamento → Eventos** para visualizar `pva_...` depois das primeiras interações autorizadas. **Administração → Eventos principais** pode marcar objetivos de negócio (não marcar um clique como compra).
+3. Durante teste de instrumentação, abra **DebugView** do GA4 num navegador de desenvolvimento configurado para depuração e autorize métricas. Faça testes separados: recusar, aceitar, abrir pré-flop, analisar, abrir registro, criar conta nova de teste, verificar email, tentar checkout em sandbox. **Não executar compra real para testar o evento**.
+4. Crie uma exploração de funil com os eventos na ordem `pva_landing_view` → `pva_signup_intent` → `pva_signup_success` → `pva_first_analysis` → `pva_checkout_click`. Como o produto permite uso sem cadastro, mantenha **outro funil**: `pva_landing_view` → `pva_free_open` → `pva_first_analysis` → `pva_signup_intent`. A ordem dos eventos pode variar e deve ser interpretada conforme a jornada real.
+5. Compare o painel Meta Ads (visualizações da página de destino) ao GA4 com cuidado: Metas, janelas de atribuição, bloqueadores e consentimento geram valores diferentes. O gasto histórico de R$ 28,94 e as 81 visualizações **não serão reconstruídos retroativamente** pelo Analytics.
+
+Os testes automatizados validam a taxonomia e a desativação sem consentimento; a entrega de eventos ao dashboard GA4 precisa ser confirmada manualmente no console vinculado ao projeto.
