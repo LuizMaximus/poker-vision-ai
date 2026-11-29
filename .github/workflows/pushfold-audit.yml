@@ -3,7 +3,11 @@ name: Auditoria de ranges push-fold (fonte CC BY 4.0)
 on:
   push:
     branches:
+      - main
       - 'audit/**'
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
