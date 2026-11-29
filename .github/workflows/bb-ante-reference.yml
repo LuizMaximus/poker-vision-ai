@@ -1,9 +1,6 @@
 name: Validar fonte BB Ante licenciada
 
 on:
-  push:
-    branches:
-      - 'feat/9max-ante-reference-gates-*'
   workflow_dispatch:
 
 permissions:
