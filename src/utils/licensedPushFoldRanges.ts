@@ -4,11 +4,13 @@
  * Source snapshot: https://github.com/hasuwini77/push-fold-ranges/tree/c913a168742ee39743b4a9c1c0ec645480b533d7
  * License: https://creativecommons.org/licenses/by/4.0/
  * Adaptation: frequency >=95% => P, <=5% => F, between => M (do not force action).
- * 6-max and 9-max for only source-supported seats; chipEV first-in, no ante, equal stacks BEFORE blinds.
+ * 6-max and 9-max for source-supported seats; chipEV first-in, no-ante or exact 1BB BB-ante; equal stacks BEFORE posting.
  * No GTO guarantees, no full range frequencies or EV estimates.
  */
 import type { TablePosition } from './pokerTypes';
 import { LICENSED_9MAX_CATEGORIES } from './licensed9MaxRanges';
+import { LICENSED_BBA_CATEGORIES } from './licensedBbAnteRanges';
+import type { AnteStructure } from './anteStructure';
 import type { TableSize } from './tableContext';
 export const LICENSED_RANGE_CREDIT = 'RangeMyHand v0.3.0 (CC BY 4.0, classificação adaptada)';
 export const LICENSED_RANGE_URL = 'https://github.com/hasuwini77/push-fold-ranges';
@@ -48,13 +50,19 @@ export function cardsToStartingHandClass(cards: readonly string[]): string | nul
 /** Returns null for any unsupported position, noninteger stack or unknown hand. */
 export function lookupLicensedFirstIn(
   cards:readonly string[], position:TablePosition, stackBB:number, tableSize: TableSize=6,
+  anteStructure: AnteStructure='none',
 ): LicensedRangeResult|null {
   if (!Number.isInteger(stackBB)||stackBB<5||stackBB>8) return null;
   if (tableSize !== 6 && tableSize !== 9) return null;
+  if (anteStructure !== 'none' && anteStructure !== 'bb-ante') return null;
   const handClass=cardsToStartingHandClass(cards);
   if(!handClass)return null;
-  const rangeTable = tableSize === 9 ? LICENSED_9MAX_CATEGORIES : CODES;
-  const code=rangeTable[stackBB+':'+position]?.[INDEX.get(handClass)??-1];
+  const rangeTable = anteStructure === 'bb-ante'
+    ? LICENSED_BBA_CATEGORIES
+    : tableSize === 9 ? LICENSED_9MAX_CATEGORIES : CODES;
+  const key = anteStructure === 'bb-ante'
+    ? tableSize+'max:'+stackBB+':'+position : stackBB+':'+position;
+  const code=rangeTable[key]?.[INDEX.get(handClass)??-1];
   if(!code)return null;
   return {handClass,category:code==='P'?'pure-shove':code==='F'?'pure-fold':'mixed'};
 }
