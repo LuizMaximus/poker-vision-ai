@@ -856,10 +856,26 @@ export const App: React.FC = () => {
         <div className="bg-[#0c2419] border border-emerald-800/50 rounded-2xl p-3 shadow-lg">
           <span className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest block mb-2">3. Stack Efetivo</span>
           <div className="grid grid-cols-3 gap-2">
-            {[{ id: 'low', label: 'LOW' }, { id: 'medium', label: 'MEDIUM' }, { id: 'deep', label: 'DEEP' }].map(s => (
-              <button key={s.id} onClick={() => setStackDepth(s.id as StackDepth)} className={`py-2.5 rounded-xl text-center font-bold text-xs transition-all active:scale-95 ${stackDepth === s.id ? 'bg-amber-400 text-slate-950 shadow-[0_2px_10px_rgba(251,191,36,0.3)] border-amber-300' : 'bg-[#05140e] border border-emerald-800/60 text-emerald-400 hover:border-emerald-600'}`}>{s.label}</button>
+            {[
+              { id: 'low', label: 'LOW', range: '1–20 BB' },
+              { id: 'medium', label: 'MEDIUM', range: '21–49 BB' },
+              { id: 'deep', label: 'DEEP', range: '50+ BB' },
+            ].map(s => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setStackDepth(s.id as StackDepth)}
+                aria-label={`${s.label}: ${s.range}`}
+                className={`min-h-[54px] px-1 py-2 rounded-xl flex flex-col items-center justify-center gap-1 text-center font-bold transition-all active:scale-95 ${stackDepth === s.id ? 'bg-amber-400 text-slate-950 shadow-[0_2px_10px_rgba(251,191,36,0.3)] border-amber-300' : 'bg-[#05140e] border border-emerald-800/60 text-emerald-400 hover:border-emerald-600'}`}
+              >
+                <span className="text-xs">{s.label}</span>
+                <span className="text-[10px] leading-none font-semibold">{s.range}</span>
+              </button>
             ))}
           </div>
+          <p className="mt-2 text-[10px] text-emerald-200/60 leading-relaxed">
+            Faixas aproximadas para torneios. Em Cash e Spin & Go, a profundidade relativa pode variar.
+          </p>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
