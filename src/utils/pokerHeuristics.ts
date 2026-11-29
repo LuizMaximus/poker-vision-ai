@@ -8,6 +8,7 @@ import {
   StrategicRecommendation,
   PrimaryAction,
 } from './pokerTypes';
+import { bestMadeHand, compareMadeHands } from './showdownEvaluator';
 
 // Rank values
 export const RANK_VALUES: Record<Rank, number> = {
@@ -331,36 +332,32 @@ export function evaluatePostflop(
       : 'Open-Ended Straight Draw (8 outs)';
   }
 
-  // Made hand classification
-  if (maxSuitCount >= 5) {
+  // Ranking exato da melhor combinação de 5 cartas entre 5–7 cartas.
+  // Impede classificar straight flush como flush comum, ou flush compartilhado como nuts.
+  const made = bestMadeHand(allCards);
+  const boardOnly = boardCards.length === 5 ? bestMadeHand(boardCards) : null;
+  if (made && boardOnly && compareMadeHands(made, boardOnly) === 0) {
     return {
-      strength: 92,
-      category: 'Flush Formado',
+      strength: 28,
+      category: 'Mão compartilhada com o board (sem melhoria)',
       hasDraw: false,
       outs: 0,
     };
   }
 
-  if (maxConsecutive >= 5) {
-    return {
-      strength: 88,
-      category: 'Sequência (Straight) Formada',
-      hasDraw: false,
-      outs: 0,
-    };
-  }
+  if (made?.category === 'straightFlush') return { strength: 100, category: 'Straight Flush', hasDraw: false, outs: 0 };
+  if (made?.category === 'quads') return { strength: 99, category: 'Quadra (Four of a Kind)', hasDraw: false, outs: 0 };
+  if (made?.category === 'fullHouse') return { strength: 95, category: 'Full House', hasDraw: false, outs: 0 };
+  if (made?.category === 'flush') return { strength: 92, category: 'Flush Formado', hasDraw: false, outs: 0 };
+  if (made?.category === 'straight') return { strength: 88, category: 'Sequência (Straight) Formada', hasDraw: false, outs: 0 };
 
-  // Check Quads / Full House / Trips
-  const freqs = Object.values(rankFreq).sort((a, b) => b - a);
-  if (freqs[0] === 4) {
-    return { strength: 98, category: 'Quadra (Four of a Kind)', hasDraw: false, outs: 0 };
-  }
-  if (freqs[0] === 3 && freqs[1] >= 2) {
-    return { strength: 95, category: 'Full House', hasDraw: false, outs: 0 };
-  }
-  if (freqs[0] === 3) {
-    const tripVal = Number(Object.keys(rankFreq).find((k) => rankFreq[Number(k)] === 3));
+  if (made?.category === 'trips') {
+    const tripVal = made.values[1];
     const isSet = isPocketPair && heroRanks[0] === tripVal;
+    const boardTrips = boardRanks.filter(v => v === tripVal).length === 3;
+    if (boardTrips) {
+      return { strength: 40, category: 'Trinca no board (sem melhoria significativa)', hasDraw, drawDescription, outs };
+    }
     return {
       strength: isSet ? 89 : 82,
       category: isSet ? 'Trinca Escondida (Set)' : 'Trinca (Trips)',
@@ -370,75 +367,37 @@ export function evaluatePostflop(
     };
   }
 
-  // Two Pair
-  if (freqs[0] === 2 && freqs[1] === 2) {
-    if (heroPairsOnBoard.length === 2) {
-      return {
-        strength: 78,
-        category: 'Dois Pares com a Mesa',
-        hasDraw,
-        drawDescription,
-        outs,
-      };
-    }
-    if (isPocketPair && heroPairsOnBoard.length === 0) {
-      return {
-        strength: 74,
-        category: 'Dois Pares (Par de mão + Par do board)',
-        hasDraw,
-        drawDescription,
-        outs,
-      };
-    }
+  if (made?.category === 'twoPair') {
+    const boardOnlyPairs = !isPocketPair && heroPairsOnBoard.length === 0;
+    return {
+      strength: boardOnlyPairs ? 42 : 75,
+      category: boardOnlyPairs ? 'Dois pares no board (mão não melhorou)' : 'Dois Pares',
+      hasDraw,
+      drawDescription,
+      outs,
+    };
   }
 
-  // One Pair
-  if (freqs[0] === 2) {
-    // Overpair
+  if (made?.category === 'pair') {
+    const boardPairOnly = !isPocketPair && heroPairsOnBoard.length === 0;
+    if (boardPairOnly) return { strength: 34, category: 'Par no board (sem par com o herói)', hasDraw, drawDescription, outs };
     if (isPocketPair && heroRanks[0] > highestBoard) {
-      return {
-        strength: 76,
-        category: `Overpair de Mão (${heroCards[0].rank}${heroCards[1].rank})`,
-        hasDraw,
-        drawDescription,
-        outs,
-      };
+      return { strength: 76, category: 'Overpair de Mão (' + heroCards[0].rank + heroCards[1].rank + ')', hasDraw, drawDescription, outs };
     }
-    // Top Pair
     if (heroPairsOnBoard.includes(highestBoard)) {
       const kickerVal = heroRanks[0] === highestBoard ? heroRanks[1] : heroRanks[0];
-      const kickerRank = Object.keys(RANK_VALUES).find(
-        (k) => RANK_VALUES[k as Rank] === kickerVal
-      );
-      const isGoodKicker = kickerVal >= 11;
+      const kickerRank = Object.keys(RANK_VALUES).find(k => RANK_VALUES[k as Rank] === kickerVal);
       return {
-        strength: isGoodKicker ? 68 : 58,
-        category: `Top Pair (Kicker ${kickerRank || 'médio'})`,
-        hasDraw,
-        drawDescription,
-        outs,
+        strength: kickerVal >= 11 ? 68 : 58,
+        category: 'Top Pair (Kicker ' + (kickerRank || 'médio') + ')',
+        hasDraw, drawDescription, outs,
       };
     }
-    // Middle / Low Pair
-    if (heroPairsOnBoard.length > 0) {
-      return {
-        strength: 48,
-        category: 'Segundo/Terceiro Par (Par Médio)',
-        hasDraw,
-        drawDescription,
-        outs,
-      };
-    }
-    // Pocket pair below highest board
-    if (isPocketPair) {
-      return {
-        strength: 44,
-        category: 'Underpair de Mão',
-        hasDraw,
-        drawDescription,
-        outs,
-      };
-    }
+    return {
+      strength: isPocketPair ? 44 : 48,
+      category: isPocketPair ? 'Underpair de Mão' : 'Segundo/Terceiro Par (Par Médio)',
+      hasDraw, drawDescription, outs,
+    };
   }
 
   // High card / Draws only
