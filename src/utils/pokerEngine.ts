@@ -1,4 +1,5 @@
 import { PokerDecision, TablePosition, Suit } from './pokerTypes';
+import type { TableSize } from './tableContext';
 
 export type StackDepth = 'low' | 'medium' | 'deep';
 export type GameMode = 'CASH' | 'MTT' | 'SPIN';
@@ -7,6 +8,8 @@ export interface FastDecisionInput {
   heroHand: string[];
   board?: string[];
   position: TablePosition;
+  tableSize: TableSize;
+  referenceEqualStacks?: boolean; // Confirmação explícita do cenário de estudo 6-max 5–8BB
   stackDepth: StackDepth;
   stackBB: number; // Stack efetivo exato (menor stack envolvido)
   anteTotalBB?: number; // Ante TOTAL no pote, não o valor por jogador
