@@ -27,7 +27,7 @@ const summary=[];
 let checked=0;
 for(const [anteMode,src] of [['none',noAnte],['bb-ante',bba]] as const){
   for(const n of [6,9] as const)for(const [seat,behind] of Object.entries(seats[n])){
-    for(const stackBB of [5,6,7,8]){
+    for(const stackBB of [5,6,7,8,9,10,11,12]){
       const matching=src.data.spots.filter(s=>s.table===n+'max' && s.seat===seat && s.stackBB===stackBB && s.playersBehind===behind);
       if(matching.length!==1 || matching[0].pushFreq?.length!==169) throw Error('Fonte: spot ausente '+anteMode+' '+n+' '+seat+' '+stackBB);
       const spot=matching[0];
@@ -50,11 +50,11 @@ for(const [anteMode,src] of [['none',noAnte],['bb-ante',bba]] as const){
   }
 }
 console.log('SNAPSHOT_VERIFIED='+JSON.stringify({
-  compared:checked, expected:12168,
+  compared:checked, expected:24336,
   originalNoAnteSha256:noAnte.sha256,originalBbAnteSha256:bba.sha256,
   originalVersions:{noAnte:noAnte.data.version,bbAnte:bba.data.version},
   mismatches:0,
   spots:summary.length,
   examples:summary.filter(s=>s.stackBB===8 && (s.seat==='BTN'||s.seat==='UTG')),
 }));
-if(checked!==12168)throw Error('Contagem de classes não bate: '+checked);
+if(checked!==24336)throw Error('Contagem de classes não bate: '+checked);
