@@ -37,9 +37,12 @@ export async function fetchFastDecision(input: FastDecisionInput, user?: { getId
     });
 
     if (!response.ok) {
-      if (response.status === 403) {
+      if (response.status === 400 || response.status === 403) {
         const { error } = await response.json();
-        return { action: 'AGUARDANDO', sizing: '-', rationale: error };
+        return { action: 'AGUARDANDO', sizing: '-', rationale: String(error || 'Verifique os dados da mão.') };
+      }
+      if (response.status === 401) {
+        return { action: 'AGUARDANDO', sizing: '-', rationale: 'Entre na sua conta para analisar esta situação.' };
       }
       throw new Error('Falha de permissão ou servidor.');
     }
