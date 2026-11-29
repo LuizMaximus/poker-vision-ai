@@ -739,7 +739,7 @@ export const App: React.FC = () => {
               <Crown className="w-12 h-12 text-amber-400 mx-auto mb-3 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)] relative z-10" />
               <h2 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-300 mb-2 relative z-10">Desbloqueie o Motor PRO</h2>
               <p className="text-slate-400 text-xs mb-5 leading-relaxed relative z-10">
-                Escolha o seu plano ideal e domine o Pós-Flop com análises matemáticas avançadas.
+                Estude o Pós-Flop com avaliação de combinações, contexto de stack e cálculo de pot odds. As ações continuam heurísticas.
               </p>
 
               <div className="grid grid-cols-3 gap-2 mb-5 relative z-10">
@@ -816,7 +816,7 @@ export const App: React.FC = () => {
     );
   }
 
-  // --- SE O UTILIZADOR JÁ ESTIVER LOGADO: EXIBE A APLICAÇÃO DE POKER GTO ---
+  // --- APLICAÇÃO DE ESTUDO DE TEXAS HOLD'EM (MOTOR HEURÍSTICO) ---
   return (
     <div className="min-h-screen bg-[#020806] text-slate-100 flex flex-col font-sans select-none pb-12 relative">
       <header className="px-4 pt-3 pb-2 bg-[#0c2419]/95 backdrop-blur-md border-b border-emerald-800/60 shadow-lg sticky top-0 z-20">
@@ -1007,7 +1007,7 @@ export const App: React.FC = () => {
             <Crown className="w-12 h-12 text-amber-400 mx-auto mb-3 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)] relative z-10" />
             <h2 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white to-slate-300 mb-2 relative z-10">Desbloqueie o Motor PRO</h2>
             <p className="text-slate-400 text-xs mb-5 leading-relaxed relative z-10">
-              Escolha o seu plano ideal e domine o Pós-Flop com análises matemáticas avançadas.
+              Estude o Pós-Flop com avaliação de combinações, contexto de stack e cálculo de pot odds. As ações continuam heurísticas.
             </p>
 
             <div className="grid grid-cols-3 gap-2 mb-5 relative z-10">
