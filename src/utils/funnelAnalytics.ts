@@ -29,6 +29,13 @@ async function getConsentedAnalytics(): Promise<Analytics|null> {
         const { app } = await import('../firebase');
         if (readAnalyticsConsent() !== 'granted') return null;
         const instance=sdk.getAnalytics(app);
+        // Consentimento APENAS para análise de uso, nunca para publicidade.
+        sdk.setConsent({
+          analytics_storage:'granted',
+          ad_storage:'denied',
+          ad_user_data:'denied',
+          ad_personalization:'denied',
+        });
         sdk.setAnalyticsCollectionEnabled(instance,true);
         return instance;
       } catch {
@@ -50,6 +57,12 @@ export function updateAnalyticsConsent(choice: Exclude<AnalyticsConsent,null>):v
     void analyticsPromise.then(async analytics=>{
       if (analytics) {
         const sdk=await import('firebase/analytics');
+        sdk.setConsent({
+          analytics_storage:'denied',
+          ad_storage:'denied',
+          ad_user_data:'denied',
+          ad_personalization:'denied',
+        });
         sdk.setAnalyticsCollectionEnabled(analytics,false);
       }
     }).catch(()=>undefined);
@@ -58,6 +71,12 @@ export function updateAnalyticsConsent(choice: Exclude<AnalyticsConsent,null>):v
     void analyticsPromise.then(async analytics=>{
       if(analytics && readAnalyticsConsent()==='granted') {
         const sdk=await import('firebase/analytics');
+        sdk.setConsent({
+          analytics_storage:'granted',
+          ad_storage:'denied',
+          ad_user_data:'denied',
+          ad_personalization:'denied',
+        });
         sdk.setAnalyticsCollectionEnabled(analytics,true);
       }
     }).catch(()=>undefined);
