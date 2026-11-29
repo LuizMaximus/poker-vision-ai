@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditOpenPushFold, handClassToCards, type OpenPushFoldReference } from './openPushFoldAudit';
+import { auditOpenPushFold, handClassToCards, handComboWeight, type OpenPushFoldReference } from './openPushFoldAudit';
 import type { PokerDecision } from './pokerTypes';
 
 const rankOrder = 'AKQJT98765432';
@@ -87,4 +87,35 @@ test('comportamento real da heurística no stack 5BB não é confundido com solv
   assert.equal(r.totals.coveredHands,2704);
   assert.equal(r.scope.includes('ICM'),true);
   assert.ok(r.totals.agreed < r.totals.compared);
+});
+
+
+test('169 classes equivalem a 1326 combinações de cartas',()=>{
+  assert.equal(handComboWeight('AA'),6);
+  assert.equal(handComboWeight('AKs'),4);
+  assert.equal(handComboWeight('AKo'),12);
+  assert.equal(hands.reduce((n,h)=>n+handComboWeight(h),0),1326);
+});
+
+test('métrica de combinações não trata uma offsuit como uma suited',()=>{
+  const data=fixture();
+  const offsuitIndex=data.hands.indexOf('AKo');
+  const suitedIndex=data.hands.indexOf('AKs');
+  data.spots[0].pushFreq[offsuitIndex]=0;
+  data.spots[0].pushFreq[suitedIndex]=0;
+  const r=auditOpenPushFold(data,alwaysShove);
+  assert.equal(r.totals.compared,2704);
+  assert.equal(r.totals.disagreed,2);
+  assert.equal(r.totals.overShoves,2);
+  assert.equal(r.totals.missedShoves,0);
+  assert.equal(r.totals.comparedCombos,21216);
+  assert.equal(r.totals.agreedCombos,21200);
+  assert.equal(r.totals.comboWeightedAgreementPercent,99.92);
+});
+
+test('recall de shove e precision são calculados separadamente',()=>{
+  const data=fixture();
+  const r=auditOpenPushFold(data,alwaysShove);
+  assert.equal(r.totals.weightedReferenceShoveRecallPercent,100);
+  assert.equal(r.totals.weightedPredictedShovePrecisionPercent,100);
 });
