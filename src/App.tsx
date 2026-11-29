@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { TablePosition, PokerDecision } from './utils/pokerTypes';
 import { fetchFastDecision, StackDepth, GameMode } from './utils/pokerEngine';
 import { stackBandFromBB } from './utils/studyContext';
+import { TABLE_POSITIONS, defaultTableSize, type TableSize } from './utils/tableContext';
 import { TournamentICMPanel } from './components/TournamentICMPanel';
 import { CardPickerModal } from './components/CardPickerModal';
 import { DecisionDisplay } from './components/DecisionDisplay';
@@ -37,6 +38,8 @@ export const App: React.FC = () => {
   const [activeModal, setActiveModal] = useState<'terms' | 'privacy' | null>(null);
 
   const [gameMode, setGameMode] = useState<GameMode>('MTT');
+  const [tableSize, setTableSize] = useState<TableSize>(6);
+  const [referenceEqualStacks, setReferenceEqualStacks] = useState(false);
   const [heroHand, setHeroHand] = useState<string[]>([]);
   const [boardCards, setBoardCards] = useState<string[]>([]);
   const [position, setPosition] = useState<TablePosition>('BTN');
@@ -227,6 +230,7 @@ export const App: React.FC = () => {
       setIsCalculating(true);
       const result = await fetchFastDecision({
         heroHand, board: boardCards, position, stackDepth, stackBB, anteTotalBB, actionToHero, gameMode,
+        tableSize, referenceEqualStacks: boardCards.length === 0 && referenceEqualStacks,
         aggressorPosition: boardCards.length ? null : aggressorPosition,
         facingSizeBB: boardCards.length ? null : facingSizeBB,
         potBB: boardCards.length ? potBB : null,
@@ -236,7 +240,7 @@ export const App: React.FC = () => {
     };
     getDecision();
     return () => { isMounted = false; };
-  }, [heroHand, boardCards, position, stackDepth, stackBB, anteTotalBB, aggressorPosition, facingSizeBB, potBB, callBB, actionToHero, gameMode, user, emailVerified, showFreeApp, showLoginScreen]);
+  }, [heroHand, boardCards, position, stackDepth, stackBB, anteTotalBB, tableSize, referenceEqualStacks, aggressorPosition, facingSizeBB, potBB, callBB, actionToHero, gameMode, user, emailVerified, showFreeApp, showLoginScreen]);
 
   const openPro = () => {
     if (user) {
@@ -249,31 +253,50 @@ export const App: React.FC = () => {
   };
 
   const handleStackChange = (bb: number) => {
+    setReferenceEqualStacks(false);
     setStackBB(bb);
     if (Number.isFinite(bb) && bb >= 1 && bb <= 300) setStackDepth(stackBandFromBB(bb));
   };
   const resetTable = () => {
     setHeroHand([]); setBoardCards([]); setActionToHero('unopened');
     setAggressorPosition(null); setFacingSizeBB(null); setPotBB(null); setCallBB(null);
+    setReferenceEqualStacks(false);
   };
   const handlePositionChange = (pos: TablePosition) => {
+    setReferenceEqualStacks(false);
     setPosition(pos);
     if (pos === aggressorPosition) setAggressorPosition(null);
     if (pos === 'BB' && actionToHero === 'unopened') setActionToHero('limp');
   };
   const handleActionChange = (act: 'unopened' | 'limp' | 'raise' | '3bet') => {
+    setReferenceEqualStacks(false);
     setActionToHero(act);
     setAggressorPosition(null); setFacingSizeBB(null);
     if (act === 'unopened' && position === 'BB') setPosition('SB');
   };
   const handleModeChange = (mode: GameMode) => {
+    setReferenceEqualStacks(false);
+    setTableSize(defaultTableSize(mode));
     setGameMode(mode); setHeroHand([]); setBoardCards([]); setAggressorPosition(null);
     setAnteTotalBB(0);
     setFacingSizeBB(null); setPotBB(null); setCallBB(null);
     setPosition('BTN');
     handleStackChange(mode === 'SPIN' ? 12 : mode === 'CASH' ? 100 : 40);
   };
-  const activePositions: TablePosition[] = gameMode === 'SPIN' ? ['BTN', 'SB', 'BB'] : ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'];
+  const handleTableSizeChange = (size: TableSize) => {
+    if (gameMode === 'SPIN' && size !== 3) return;
+    setTableSize(size);
+    setPosition('BTN');
+    setActionToHero('unopened');
+    setAggressorPosition(null);
+    setFacingSizeBB(null);
+    setReferenceEqualStacks(false);
+  };
+  const activePositions: readonly TablePosition[] = TABLE_POSITIONS[tableSize];
+  const referenceEligible = gameMode === 'MTT' && tableSize === 6 && anteTotalBB === 0 &&
+    Number.isInteger(stackBB) && stackBB >= 5 && stackBB <= 8 &&
+    boardCards.length === 0 && actionToHero === 'unopened' &&
+    ['UTG','CO','BTN','SB'].includes(position);
 
   if (user && !emailVerified) {
     return (
@@ -861,6 +884,24 @@ export const App: React.FC = () => {
       </header>
 
       <main className="flex-1 p-3 max-w-md mx-auto w-full flex flex-col gap-3">
+        <section className="bg-[#0c2419] border border-emerald-800/50 rounded-2xl p-3">
+          <span className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest block mb-2">Formato da mesa</span>
+          <div className="grid grid-cols-3 gap-2">
+            {([3,6,9] as const).map(size => (
+              <button key={size} type="button" disabled={gameMode==='SPIN' && size!==3}
+                onClick={()=>handleTableSizeChange(size)}
+                aria-pressed={tableSize===size}
+                className={`px-2 py-2 rounded-xl text-xs font-bold border ${tableSize===size
+                  ?'bg-amber-400 text-slate-950 border-amber-300'
+                  :'bg-[#05140e] border-emerald-800 text-emerald-300'} disabled:opacity-30`}>
+                {size}-max
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] text-emerald-200/60 mt-2">
+            Selecione o número de jogadores na mão. 9-max usa posições completas e ranges heurísticos conservadores; a referência licenciada é somente 6-max.
+          </p>
+        </section>
         <div className="bg-[#0c2419] border border-emerald-800/50 rounded-2xl p-3 shadow-lg transition-all hover:border-emerald-700/60">
           <span className="text-[11px] font-bold text-amber-400/80 uppercase tracking-widest block mb-2">1. Suas Cartas</span>
           <div onClick={() => { setHeroHand([]); setPickerTarget('hero'); }} className="flex justify-center gap-3 p-4 bg-[#05140e] rounded-xl border border-dashed border-emerald-800/80 cursor-pointer hover:bg-emerald-950/30 transition-colors group">
@@ -936,14 +977,14 @@ export const App: React.FC = () => {
               <div className="flex items-center gap-1.5 text-xs text-emerald-200">
                 <input id="ante-total-bb" type="number" min="0" max="10" step="0.5" inputMode="decimal"
                   value={Number.isFinite(anteTotalBB) ? anteTotalBB : ''}
-                  onChange={e=>setAnteTotalBB(e.target.value === '' ? 0 : Number(e.target.value))}
+                  onChange={e=>{setReferenceEqualStacks(false);setAnteTotalBB(e.target.value === '' ? 0 : Number(e.target.value));}}
                   className="w-16 rounded-lg bg-[#05140e] border border-emerald-700 px-2 py-1.5 text-right text-white font-bold" />
                 BB
               </div>
             </div>
             <div className="flex gap-2 mb-2">
               {[0,0.5,1].map(bb=>(
-                <button type="button" key={bb} onClick={()=>setAnteTotalBB(bb)}
+                <button type="button" key={bb} onClick={()=>{setReferenceEqualStacks(false);setAnteTotalBB(bb);}}
                   className={`flex-1 px-2 py-1.5 rounded-lg text-xs font-bold ${anteTotalBB === bb ?
                     'bg-amber-400 text-slate-950' : 'bg-[#05140e] border border-emerald-800 text-emerald-300'}`}>
                   {bb.toLocaleString('pt-BR')} BB
@@ -1029,6 +1070,17 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        {referenceEligible && (
+          <label className="flex items-start gap-3 border border-amber-500/30 bg-[#0c2419] rounded-xl p-3 cursor-pointer">
+            <input type="checkbox" checked={referenceEqualStacks}
+              onChange={e=>setReferenceEqualStacks(e.target.checked)}
+              className="mt-1 accent-amber-400" />
+            <span className="text-xs text-emerald-200 leading-relaxed">
+              <strong className="text-amber-300 block mb-1">Usar range licenciado de estudo (opcional)</strong>
+              Confirmo cenário MTT 6-max, todos os 6 jogadores com stacks iguais antes dos blinds, 5–8 BB, sem ante, mesa em fold. A base é uma aproximação chip-EV push/fold RangeMyHand v0.3.0 (CC BY 4.0); mãos mistas não recebem ação única.
+            </span>
+          </label>
+        )}
         <div className={`mt-2 mb-8 transition-opacity duration-300 ${isCalculating ? 'opacity-40 scale-[0.98]' : 'opacity-100 scale-100'}`}>
           <DecisionDisplay decision={decision} />
         </div>
